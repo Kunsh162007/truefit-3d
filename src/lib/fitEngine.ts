@@ -1,0 +1,340 @@
+import { findSimilarInStockProducts } from "@/lib/catalog";
+import {
+  BodyMeasurementsCm,
+  FitBadge,
+  FitPreference,
+  FitReport,
+  IntendedFit,
+  ProductItem,
+  SIZE_ORDER,
+  SizeCode,
+  SizeFitEvaluation,
+  SizingSource,
+  StockPreCheckResult,
+  ZoneEaseDetail,
+} from "@/types/truefit";
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+function normalizeChestCircumference(rawChestCm: number): number {
+  return rawChestCm < 72 ? rawChestCm * 2 : rawChestCm;
+}
+
+function getStretchChestBuffer(stretch: 1 | 2 | 3): number {
+  // Stretchy knits forgive smaller positive ease; rigid denim needs more breathing room.
+  if (stretch === 3) return -2;
+  if (stretch === 2) return 0;
+  return 2;
+}
+
+function getTargetEaseForCut(cut: IntendedFit): number {
+  if (cut === "slim") return 5.5;
+  if (cut === "oversized") return 16;
+  return 9.5;
+}
+
+function classifyBadge(chestEaseCm: number, shoulderEaseCm: number, stretch: 1 | 2 | 3): FitBadge {
+  const stretchBuffer = getStretchChestBuffer(stretch);
+  if (chestEaseCm < 2 + stretchBuffer || shoulderEaseCm < -2.2) {
+    return "too_tight";
+  }
+  if (chestEaseCm <= 5.5 + stretchBuffer) {
+    return "fitted_snug";
+  }
+  if (chestEaseCm <= 12 + Math.max(0, stretchBuffer)) {
+    return "just_right";
+  }
+  return "relaxed_loose";
+}
+
+function badgeToLabel(badge: FitBadge): string {
+  switch (badge) {
+    case "too_tight":
+      return "Too Tight";
+    case "fitted_snug":
+      return "Fitted / Snug";
+    case "just_right":
+      return "Just Right";
+    case "relaxed_loose":
+      return "Relaxed / Loose";
+  }
+}
+
+function describeHemPlacement(hemLineYNorm: number, hipYNorm: number, shoulderYNorm: number): string {
+  const torsoSpan = Math.max(hipYNorm - shoulderYNorm, 0.12);
+  const relFromHip = (hemLineYNorm - hipYNorm) / torsoSpan;
+  if (relFromHip < -0.18) return "Cropped above waist";
+  if (relFromHip < 0.05) return "Hits right at waist";
+  if (relFromHip < 0.25) return "Hits mid-hip";
+  if (relFromHip < 0.55) return "Hits upper-to-mid thigh";
+  return "Longline / below mid-thigh";
+}
+
+function evaluateSingleSize(
+  size: SizeCode,
+  body: BodyMeasurementsCm,
+  product: ProductItem
+): SizeFitEvaluation {
+  const spec = product.sizes[size];
+  const garmentChestCm = normalizeChestCircumference(spec.chestCm);
+  const chestEaseCm = Number((garmentChestCm - body.chestCircumferenceCm).toFixed(1));
+  const shoulderEaseCm = Number((spec.shoulderCm - body.shoulderWidthCm).toFixed(1));
+
+  const badge = classifyBadge(chestEaseCm, shoulderEaseCm, product.fabricFeel.stretch);
+  const targetEase = getTargetEaseForCut(product.intendedFit);
+  const chestPenalty = Math.abs(chestEaseCm - targetEase) * 3.1;
+  const shoulderPenalty = shoulderEaseCm < -1.5 ? Math.abs(shoulderEaseCm) * 5.5 : Math.abs(shoulderEaseCm - 1.8) * 2.2;
+  const fitScore = Math.round(clamp(99 - chestPenalty - shoulderPenalty, 35, 99));
+
+  const torsoNormSpan = Math.max(body.hipYNorm - body.shoulderYNorm, 0.14);
+  const lengthRatio = spec.lengthCm / Math.max(body.torsoLengthCm, 38);
+  const hemLineYNorm = Number(clamp(body.shoulderYNorm + lengthRatio * torsoNormSpan, 0.25, 0.96).toFixed(4));
+  const hemPlacementLabel = describeHemPlacement(hemLineYNorm, body.hipYNorm, body.shoulderYNorm);
+
+  const shoulderStatus: FitBadge =
+    shoulderEaseCm < -1.5 ? "too_tight" : shoulderEaseCm < 1 ? "fitted_snug" : shoulderEaseCm <= 4.5 ? "just_right" : "relaxed_loose";
+  const chestStatus = badge;
+  const lengthStatus: FitBadge = hemLineYNorm < body.hipYNorm - 0.08 ? "fitted_snug" : "just_right";
+
+  const zoneBreakdown: ZoneEaseDetail[] = [
+    {
+      zone: "shoulders",
+      easeCm: shoulderEaseCm,
+      status: shoulderStatus,
+      summary:
+        shoulderEaseCm < -1.5
+          ? `Narrow by ${Math.abs(shoulderEaseCm).toFixed(1)} cm`
+          : shoulderEaseCm <= 4.5
+          ? `Ideal (+${shoulderEaseCm.toFixed(1)} cm)`
+          : `Dropped shoulder (+${shoulderEaseCm.toFixed(1)} cm)`,
+    },
+    {
+      zone: "chest",
+      easeCm: chestEaseCm,
+      status: chestStatus,
+      summary:
+        chestEaseCm < 2
+          ? `Tight (${chestEaseCm >= 0 ? "+" : ""}${chestEaseCm.toFixed(1)} cm)`
+          : `Comfy (+${chestEaseCm.toFixed(1)} cm room)`,
+    },
+    {
+      zone: "length",
+      easeCm: Number((spec.lengthCm - body.torsoLengthCm).toFixed(1)),
+      status: lengthStatus,
+      summary: `${spec.lengthCm} cm (${hemPlacementLabel})`,
+    },
+  ];
+
+  return {
+    size,
+    inStock: spec.inStock,
+    badge,
+    badgeLabel: badgeToLabel(badge),
+    fitScore,
+    shoulderEaseCm,
+    chestEaseCm,
+    lengthCm: spec.lengthCm,
+    hemLineYNorm,
+    hemPlacementLabel,
+    zoneBreakdown,
+  };
+}
+
+function shiftSize(size: SizeCode, delta: -1 | 0 | 1): SizeCode {
+  const idx = SIZE_ORDER.indexOf(size);
+  const nextIdx = clamp(idx + delta, 0, SIZE_ORDER.length - 1);
+  return SIZE_ORDER[nextIdx];
+}
+
+function findClosestInStockAlternative(
+  evaluations: Record<SizeCode, SizeFitEvaluation>,
+  recommendedSize: SizeCode,
+  fitPreference: FitPreference
+): SizeCode | null {
+  const recIdx = SIZE_ORDER.indexOf(recommendedSize);
+  const inStock = SIZE_ORDER.filter((s) => evaluations[s].inStock);
+  if (inStock.length === 0) return null;
+
+  // Prefer in-stock sizes that don't pinch shoulders (< 0 cm ease) or feel too tight.
+  const comfortable = inStock.filter(
+    (s) => evaluations[s].badge !== "too_tight" && evaluations[s].shoulderEaseCm >= 0
+  );
+  const nonTight = inStock.filter((s) => evaluations[s].badge !== "too_tight");
+  const pool = comfortable.length > 0 ? comfortable : nonTight.length > 0 ? nonTight : inStock;
+
+  return pool
+    .slice()
+    .sort((a, b) => {
+      const idxA = SIZE_ORDER.indexOf(a);
+      const idxB = SIZE_ORDER.indexOf(b);
+      const distA = Math.abs(idxA - recIdx);
+      const distB = Math.abs(idxB - recIdx);
+      if (distA !== distB) return distA - distB;
+      // Tie-break same distance: prefer sizing up (safer ease) unless user specifically wants Slim.
+      return fitPreference === "slim" ? idxA - idxB : idxB - idxA;
+    })[0];
+}
+
+/**
+ * Evaluates all sizes (S/M/L/XL) in 0ms for 0 Clothsy credits.
+ * Enforces:
+ * 1) Fit Preference x Built-In Cut rules (never double-bumping already-oversized items),
+ * 2) Shoulder/chest safety guard before downsizing for Slim preference,
+ * 3) Model vs. You height translation,
+ * 4) Out-of-Stock Pre-Check before calling Clothsy AI.
+ */
+export function evaluateProductFit(params: {
+  body: BodyMeasurementsCm;
+  product: ProductItem;
+  fitPreference: FitPreference;
+  sizingSource?: SizingSource;
+}): FitReport {
+  const { body, product, fitPreference } = params;
+  const sizingSource: SizingSource = params.sizingSource ?? "store_catalog";
+
+  const evaluations: Record<SizeCode, SizeFitEvaluation> = {
+    S: evaluateSingleSize("S", body, product),
+    M: evaluateSingleSize("M", body, product),
+    L: evaluateSingleSize("L", body, product),
+    XL: evaluateSingleSize("XL", body, product),
+  };
+
+  // True base size: highest fitScore across all sizes matching garment's intended cut.
+  const trueBaseSize = SIZE_ORDER.slice().sort(
+    (a, b) => evaluations[b].fitScore - evaluations[a].fitScore
+  )[0];
+
+  let recommendedSize: SizeCode = trueBaseSize;
+  let adjustmentNote = `True Size ${trueBaseSize} gives the intended ${product.intendedFit} drape.`;
+
+  const cut = product.intendedFit;
+
+  if (cut === "oversized") {
+    if (fitPreference === "relaxed") {
+      // STRICT RULE: Never double-bump already-oversized clothes!
+      recommendedSize = trueBaseSize;
+      adjustmentNote = `Already cut oversized — your normal Size ${trueBaseSize} already gives the relaxed drape you want without bumping up.`;
+    } else if (fitPreference === "slim") {
+      const candidate = shiftSize(trueBaseSize, -1);
+      const candEval = evaluations[candidate];
+      if (candidate !== trueBaseSize && candEval.badge !== "too_tight") {
+        recommendedSize = candidate;
+        adjustmentNote = `Sized down to ${candidate} for a trimmer silhouette since this garment is cut boxy/oversized.`;
+      } else {
+        recommendedSize = trueBaseSize;
+        adjustmentNote = `Kept ${trueBaseSize} — sizing down would narrow your shoulders too much, though this style remains boxy by design.`;
+      }
+    } else {
+      recommendedSize = trueBaseSize;
+      adjustmentNote = `Size ${trueBaseSize} keeps the designer boxy silhouette (tap ${shiftSize(trueBaseSize, -1)} if you prefer a neater waist).`;
+    }
+  } else if (cut === "slim") {
+    if (fitPreference === "slim") {
+      recommendedSize = trueBaseSize;
+      adjustmentNote = `Already cut slim — keeping your true Size ${trueBaseSize} without shrinking further.`;
+    } else {
+      const candidate = shiftSize(trueBaseSize, 1);
+      recommendedSize = candidate;
+      adjustmentNote =
+        candidate !== trueBaseSize
+          ? `Sized up to ${candidate} because this piece has tailored slim proportions and you prefer ${fitPreference} comfort.`
+          : `Size ${trueBaseSize} is the roomiest option in this tailored cut.`;
+    }
+  } else {
+    // Standard Regular Cut
+    if (fitPreference === "slim") {
+      const candidate = shiftSize(trueBaseSize, -1);
+      const candEval = evaluations[candidate];
+      if (candidate !== trueBaseSize && candEval.badge !== "too_tight" && candEval.shoulderEaseCm >= -1.0) {
+        recommendedSize = candidate;
+        adjustmentNote = `Sized down to ${candidate} for a closer slim fit while keeping safe shoulder width.`;
+      } else {
+        recommendedSize = trueBaseSize;
+        adjustmentNote = `Kept Size ${trueBaseSize} — sizing down to ${candidate} would pull tight across your shoulders or chest.`;
+      }
+    } else if (fitPreference === "relaxed") {
+      const candidate = shiftSize(trueBaseSize, 1);
+      recommendedSize = candidate;
+      adjustmentNote =
+        candidate !== trueBaseSize
+          ? `Bumped up +1 to Size ${candidate} for your Relaxed fit preference (+${evaluations[candidate].chestEaseCm.toFixed(0)} cm room).`
+          : `Size ${trueBaseSize} already gives maximum relaxed room.`;
+    }
+  }
+
+  const chosenEval = evaluations[recommendedSize];
+  let modelVsYouText = `On your ${Math.round(body.heightCm)} cm frame, Size ${recommendedSize} (${chosenEval.hemPlacementLabel.toLowerCase()}, ${chosenEval.lengthCm} cm long) gives +${Math.max(0, chosenEval.chestEaseCm).toFixed(0)} cm chest room.`;
+
+  if (product.modelReference) {
+    const modelHeightDiffCm = Number((product.modelReference.modelHeightCm - body.heightCm).toFixed(0));
+    const hemDeltaNote =
+      Math.abs(modelHeightDiffCm) <= 2
+        ? "almost the exact same height as the store model"
+        : modelHeightDiffCm > 0
+        ? `${Math.round(modelHeightDiffCm * 0.35)} cm lower than on the ${product.modelReference.modelHeightCm} cm model`
+        : `${Math.round(Math.abs(modelHeightDiffCm) * 0.35)} cm higher than on the ${product.modelReference.modelHeightCm} cm model`;
+    modelVsYouText = `On your ${Math.round(body.heightCm)} cm frame, Size ${recommendedSize} (${chosenEval.hemPlacementLabel.toLowerCase()}) lands ${hemDeltaNote}, with +${Math.max(0, chosenEval.chestEaseCm).toFixed(0)} cm chest room.`;
+  }
+
+  // Out-of-Stock Pre-Check
+  const isRecommendedInStock = evaluations[recommendedSize].inStock;
+  const closestInStockSize = isRecommendedInStock
+    ? recommendedSize
+    : findClosestInStockAlternative(evaluations, recommendedSize, fitPreference);
+
+  const stockPreCheck: StockPreCheckResult = isRecommendedInStock
+    ? {
+        requestedOrRecommendedSize: recommendedSize,
+        isRecommendedInStock: true,
+        creditSaved: false,
+        headline: `Size ${recommendedSize} is in stock and ready to try on.`,
+        closestInStockSize: recommendedSize,
+        closestInStockNote: null,
+        similarInStockProductIds: [],
+      }
+    : {
+        requestedOrRecommendedSize: recommendedSize,
+        isRecommendedInStock: false,
+        creditSaved: true,
+        headline: `Your best fit (Size ${recommendedSize}) is currently out of stock — we didn’t spend a try-on credit yet.`,
+        closestInStockSize,
+        closestInStockNote: closestInStockSize
+          ? `Closest in-stock Size ${closestInStockSize} will feel ${evaluations[closestInStockSize].badgeLabel} (+${evaluations[closestInStockSize].chestEaseCm.toFixed(0)} cm room).`
+          : "All sizes are currently sold out for this item.",
+        similarInStockProductIds: findSimilarInStockProducts(product, recommendedSize).map((p) => p.id),
+      };
+
+  const sizingDisclaimer =
+    sizingSource === "store_catalog"
+      ? "Matched using this item’s exact store centimeter chart."
+      : sizingSource === "exact_custom_cm"
+      ? "Exact Match using the custom brand chest & length cm you entered."
+      : "Estimated using US/EU Standard Retail Sizing (custom JPGs don’t carry brand size tags).";
+
+  return {
+    productId: product.id,
+    sizingSource,
+    sizingDisclaimer,
+    fitPreference,
+    intendedFit: product.intendedFit,
+    trueBaseSize,
+    recommendedSize,
+    adjustmentNote,
+    modelVsYouText,
+    stockPreCheck,
+    evaluations,
+  };
+}
+
+/** Formats a descriptive <=120 char hint for Clothsy AI (directly boosts garment drape accuracy). */
+export function buildClothsyPromptTitle(
+  product: ProductItem,
+  fitPreference: FitPreference,
+  chosenSize: SizeCode
+): string {
+  const fitWord = fitPreference === "relaxed" && product.intendedFit !== "oversized" ? "Relaxed-fit " : "";
+  const raw = `${fitWord}${product.clothsyTitle} (Size ${chosenSize})`;
+  return raw.slice(0, 120);
+}

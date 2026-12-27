@@ -1,0 +1,20 @@
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - npm ci
+    build:
+      commands:
+        # Expose server-side environment secrets into .env.production so Next.js 15 WEB_COMPUTE SSR/API routes read process.env cleanly
+        - touch .env.production
+        - env | grep -E '^(MOCK_MODE|CLOTHSY_API_KEY|AUTH_SECRET|NEXT_PUBLIC_APP_URL|UPSTASH_REDIS_REST_URL|UPSTASH_REDIS_REST_TOKEN|R2_ACCOUNT_ID|R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY|R2_BUCKET_NAME|R2_PUBLIC_BASE_URL|MODAL_3D_ENDPOINT_URL|MODAL_WEBHOOK_SECRET)=' >> .env.production || true
+        - npm run build
+  artifacts:
+    baseDirectory: .next
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - .next/cache/**/*
+      - node_modules/**/*

@@ -1,0 +1,785 @@
+[
+  {
+    "id": "utility-jacket-green",
+    "displayTitle": "Utility Jacket - Green",
+    "subtitle": "Zip Jacket \u2022 98% Cotton 2% Elastane",
+    "clothsyTitle": "Zip Jacket - Utility Jacket - Green",
+    "category": "jacket",
+    "occasions": [
+      "Casual",
+      "Weekend"
+    ],
+    "price": 365.0,
+    "currency": "USD",
+    "description": "98% Cotton 2% Elastane \u2022 10.5 oz Twill \u2022 Garment dyed \u2022 Vintage wash",
+    "sourceUrl": "https://corridornyc.com/products/utility-jacket-green",
+    "imageUrl": "/products/utility-jacket-green.jpg",
+    "galleryImages": [
+      "/products/utility-jacket-green.jpg",
+      "/products/utility-jacket-green-2.jpg"
+    ],
+    "intendedFit": "regular",
+    "fabricFeel": {
+      "stretch": 2,
+      "weight": 1,
+      "drape": 1,
+      "composition": "98% Cotton 2% Elastane",
+      "care": "Vintage wash"
+    },
+    "colors": [
+      {
+        "name": "Green",
+        "hex": "#4f5d47",
+        "isSolidRecolorReady": true
+      }
+    ],
+    "sizes": {
+      "S": {
+        "shoulderCm": 48.9,
+        "chestCm": 111.8,
+        "lengthCm": 64.8,
+        "sleeveCm": 62.2,
+        "inStock": true
+      },
+      "M": {
+        "shoulderCm": 50.8,
+        "chestCm": 116.8,
+        "lengthCm": 67.3,
+        "sleeveCm": 63.5,
+        "inStock": true
+      },
+      "L": {
+        "shoulderCm": 52.7,
+        "chestCm": 124.5,
+        "lengthCm": 69.8,
+        "sleeveCm": 65.4,
+        "inStock": true
+      },
+      "XL": {
+        "shoulderCm": 54.6,
+        "chestCm": 132.1,
+        "lengthCm": 72.4,
+        "sleeveCm": 67.3,
+        "inStock": true
+      }
+    }
+  },
+  {
+    "id": "washed-denim-trucker",
+    "displayTitle": "Washed Denim Trucker - Indigo",
+    "subtitle": "Jacket \u2022 100% Cotton",
+    "clothsyTitle": "Jacket - Washed Denim Trucker - Indigo",
+    "category": "jacket",
+    "occasions": [
+      "Casual",
+      "Weekend"
+    ],
+    "price": 350.0,
+    "currency": "USD",
+    "description": "100% Cotton \u2022 12 oz Denim \u2022 Double Chest Pockets \u2022 Side Entry Pockets",
+    "sourceUrl": "https://corridornyc.com/products/washed-denim-trucker",
+    "imageUrl": "/products/washed-denim-trucker.jpg",
+    "galleryImages": [
+      "/products/washed-denim-trucker.jpg",
+      "/products/washed-denim-trucker-2.jpg"
+    ],
+    "intendedFit": "regular",
+    "fabricFeel": {
+      "stretch": 1,
+      "weight": 3,
+      "drape": 1,
+      "composition": "100% Cotton",
+      "care": "Bleach Wash"
+    },
+    "colors": [
+      {
+        "name": "Indigo",
+        "hex": "#2b4263",
+        "isSolidRecolorReady": true
+      }
+    ],
+    "sizes": {
+      "S": {
+        "shoulderCm": 50.2,
+        "chestCm": 110.5,
+        "lengthCm": 62.2,
+        "sleeveCm": 61.0,
+        "inStock": false
+      },
+      "M": {
+        "shoulderCm": 52.7,
+        "chestCm": 115.6,
+        "lengthCm": 64.8,
+        "sleeveCm": 62.2,
+        "inStock": true
+      },
+      "L": {
+        "shoulderCm": 55.2,
+        "chestCm": 123.2,
+        "lengthCm": 67.3,
+        "sleeveCm": 64.1,
+        "inStock": true
+      },
+      "XL": {
+        "shoulderCm": 57.8,
+        "chestCm": 130.8,
+        "lengthCm": 69.8,
+        "sleeveCm": 66.0,
+        "inStock": true
+      }
+    }
+  },
+  {
+    "id": "utility-jacket-brown",
+    "displayTitle": "Utility Jacket - Brown",
+    "subtitle": "Zip Jacket \u2022 98% Cotton 2% Elastane",
+    "clothsyTitle": "Zip Jacket - Utility Jacket - Brown",
+    "category": "jacket",
+    "occasions": [
+      "Casual",
+      "Weekend"
+    ],
+    "price": 365.0,
+    "currency": "USD",
+    "description": "98% Cotton 2% Elastane \u2022 10.5 oz Twill \u2022 Garment dyed \u2022 Vintage wash",
+    "sourceUrl": "https://corridornyc.com/products/utility-jacket-brown",
+    "imageUrl": "/products/utility-jacket-brown.jpg",
+    "galleryImages": [
+      "/products/utility-jacket-brown.jpg",
+      "/products/utility-jacket-brown-2.jpg"
+    ],
+    "intendedFit": "regular",
+    "fabricFeel": {
+      "stretch": 2,
+      "weight": 1,
+      "drape": 1,
+      "composition": "98% Cotton 2% Elastane",
+      "care": "Vintage wash"
+    },
+    "colors": [
+      {
+        "name": "Brown",
+        "hex": "#5c4232",
+        "isSolidRecolorReady": true
+      }
+    ],
+    "sizes": {
+      "S": {
+        "shoulderCm": 48.9,
+        "chestCm": 111.8,
+        "lengthCm": 64.8,
+        "sleeveCm": 62.2,
+        "inStock": false
+      },
+      "M": {
+        "shoulderCm": 50.8,
+        "chestCm": 116.8,
+        "lengthCm": 67.3,
+        "sleeveCm": 63.5,
+        "inStock": false
+      },
+      "L": {
+        "shoulderCm": 52.7,
+        "chestCm": 124.5,
+        "lengthCm": 69.8,
+        "sleeveCm": 65.4,
+        "inStock": true
+      },
+      "XL": {
+        "shoulderCm": 54.6,
+        "chestCm": 132.1,
+        "lengthCm": 72.4,
+        "sleeveCm": 67.3,
+        "inStock": true
+      }
+    }
+  },
+  {
+    "id": "washed-terry-t-shirt-2",
+    "displayTitle": "Washed Terry T-Shirt - White",
+    "subtitle": "T-Shirt \u2022 100% Cotton",
+    "clothsyTitle": "T-Shirt - Washed Terry T-Shirt - White",
+    "category": "tshirt",
+    "occasions": [
+      "Casual",
+      "Weekend"
+    ],
+    "price": 95.0,
+    "currency": "USD",
+    "description": "100% Cotton \u2022 6 oz Lightweight Terrycloth \u2022 Faded garment wash \u2022 Soft hand",
+    "origin": "Made in Portugal",
+    "sourceUrl": "https://corridornyc.com/products/washed-terry-t-shirt-2",
+    "imageUrl": "/products/washed-terry-t-shirt-2.jpg",
+    "galleryImages": [
+      "/products/washed-terry-t-shirt-2.jpg",
+      "/products/washed-terry-t-shirt-2-2.jpg"
+    ],
+    "intendedFit": "regular",
+    "fabricFeel": {
+      "stretch": 2,
+      "weight": 1,
+      "drape": 2,
+      "composition": "100% Cotton",
+      "care": "Faded garment wash"
+    },
+    "colors": [
+      {
+        "name": "White",
+        "hex": "#e9ecef",
+        "isSolidRecolorReady": true
+      }
+    ],
+    "sizes": {
+      "S": {
+        "shoulderCm": 45.1,
+        "chestCm": 109.2,
+        "lengthCm": 67.3,
+        "sleeveCm": 27.3,
+        "inStock": true
+      },
+      "M": {
+        "shoulderCm": 47.6,
+        "chestCm": 114.3,
+        "lengthCm": 69.8,
+        "sleeveCm": 28.6,
+        "inStock": true
+      },
+      "L": {
+        "shoulderCm": 50.2,
+        "chestCm": 121.9,
+        "lengthCm": 72.4,
+        "sleeveCm": 29.8,
+        "inStock": true
+      },
+      "XL": {
+        "shoulderCm": 52.7,
+        "chestCm": 129.5,
+        "lengthCm": 74.9,
+        "sleeveCm": 31.1,
+        "inStock": true
+      }
+    }
+  },
+  {
+    "id": "utility-t-shirt-wine",
+    "displayTitle": "Utility T-Shirt - Wine",
+    "subtitle": "T-Shirt \u2022 100% Cotton",
+    "clothsyTitle": "T-Shirt - Utility T-Shirt - Wine",
+    "category": "tshirt",
+    "occasions": [
+      "Casual",
+      "Weekend"
+    ],
+    "price": 95.0,
+    "currency": "USD",
+    "description": "100% Cotton \u2022 8 oz Cotton Jersey \u2022 Garment washed \u2022 Single stitch hem",
+    "origin": "Made in Portugal",
+    "sourceUrl": "https://corridornyc.com/products/utility-t-shirt-wine",
+    "imageUrl": "/products/utility-t-shirt-wine.jpg",
+    "galleryImages": [
+      "/products/utility-t-shirt-wine.jpg"
+    ],
+    "intendedFit": "regular",
+    "fabricFeel": {
+      "stretch": 2,
+      "weight": 2,
+      "drape": 2,
+      "composition": "100% Cotton",
+      "care": "Garment washed"
+    },
+    "colors": [
+      {
+        "name": "Wine",
+        "hex": "#6a2c38",
+        "isSolidRecolorReady": true
+      }
+    ],
+    "sizes": {
+      "S": {
+        "shoulderCm": 43.2,
+        "chestCm": 109.2,
+        "lengthCm": 67.3,
+        "sleeveCm": 27.3,
+        "inStock": true
+      },
+      "M": {
+        "shoulderCm": 45.7,
+        "chestCm": 114.3,
+        "lengthCm": 69.8,
+        "sleeveCm": 28.6,
+        "inStock": false
+      },
+      "L": {
+        "shoulderCm": 48.3,
+        "chestCm": 121.9,
+        "lengthCm": 72.4,
+        "sleeveCm": 29.8,
+        "inStock": true
+      },
+      "XL": {
+        "shoulderCm": 50.8,
+        "chestCm": 129.5,
+        "lengthCm": 74.9,
+        "sleeveCm": 31.1,
+        "inStock": false
+      }
+    }
+  },
+  {
+    "id": "washed-terry-t-shirt",
+    "displayTitle": "Washed Terry T-Shirt - Navy",
+    "subtitle": "T-Shirt \u2022 100% Cotton",
+    "clothsyTitle": "T-Shirt - Washed Terry T-Shirt - Navy",
+    "category": "tshirt",
+    "occasions": [
+      "Casual",
+      "Weekend"
+    ],
+    "price": 95.0,
+    "currency": "USD",
+    "description": "100% Cotton \u2022 6 oz Lightweight Terrycloth \u2022 Garment washed \u2022 Soft hand",
+    "origin": "Made in Portugal",
+    "sourceUrl": "https://corridornyc.com/products/washed-terry-t-shirt",
+    "imageUrl": "/products/washed-terry-t-shirt.jpg",
+    "galleryImages": [
+      "/products/washed-terry-t-shirt.jpg",
+      "/products/washed-terry-t-shirt-2.jpg"
+    ],
+    "intendedFit": "regular",
+    "fabricFeel": {
+      "stretch": 2,
+      "weight": 1,
+      "drape": 2,
+      "composition": "100% Cotton",
+      "care": "Garment washed"
+    },
+    "colors": [
+      {
+        "name": "Navy",
+        "hex": "#22304e",
+        "isSolidRecolorReady": true
+      }
+    ],
+    "sizes": {
+      "S": {
+        "shoulderCm": 45.1,
+        "chestCm": 109.2,
+        "lengthCm": 67.3,
+        "sleeveCm": 27.3,
+        "inStock": true
+      },
+      "M": {
+        "shoulderCm": 47.6,
+        "chestCm": 114.3,
+        "lengthCm": 69.8,
+        "sleeveCm": 28.6,
+        "inStock": true
+      },
+      "L": {
+        "shoulderCm": 50.2,
+        "chestCm": 121.9,
+        "lengthCm": 72.4,
+        "sleeveCm": 29.8,
+        "inStock": true
+      },
+      "XL": {
+        "shoulderCm": 52.7,
+        "chestCm": 129.5,
+        "lengthCm": 74.9,
+        "sleeveCm": 31.1,
+        "inStock": true
+      }
+    }
+  },
+  {
+    "id": "washed-terry-t-shirt-1",
+    "displayTitle": "Washed Terry T-Shirt - Green",
+    "subtitle": "T-Shirt \u2022 100% Cotton",
+    "clothsyTitle": "T-Shirt - Washed Terry T-Shirt - Green",
+    "category": "tshirt",
+    "occasions": [
+      "Casual",
+      "Weekend"
+    ],
+    "price": 95.0,
+    "currency": "USD",
+    "description": "100% Cotton \u2022 6 oz Lightweight Terrycloth \u2022 Garment washed \u2022 Soft hand",
+    "origin": "Made in Portugal",
+    "sourceUrl": "https://corridornyc.com/products/washed-terry-t-shirt-1",
+    "imageUrl": "/products/washed-terry-t-shirt-1.jpg",
+    "galleryImages": [
+      "/products/washed-terry-t-shirt-1.jpg",
+      "/products/washed-terry-t-shirt-1-2.jpg"
+    ],
+    "intendedFit": "regular",
+    "fabricFeel": {
+      "stretch": 2,
+      "weight": 1,
+      "drape": 2,
+      "composition": "100% Cotton",
+      "care": "Garment washed"
+    },
+    "colors": [
+      {
+        "name": "Green",
+        "hex": "#4f5d47",
+        "isSolidRecolorReady": true
+      }
+    ],
+    "sizes": {
+      "S": {
+        "shoulderCm": 45.1,
+        "chestCm": 109.2,
+        "lengthCm": 67.3,
+        "sleeveCm": 27.3,
+        "inStock": true
+      },
+      "M": {
+        "shoulderCm": 47.6,
+        "chestCm": 114.3,
+        "lengthCm": 69.8,
+        "sleeveCm": 28.6,
+        "inStock": false
+      },
+      "L": {
+        "shoulderCm": 50.2,
+        "chestCm": 121.9,
+        "lengthCm": 72.4,
+        "sleeveCm": 29.8,
+        "inStock": true
+      },
+      "XL": {
+        "shoulderCm": 52.7,
+        "chestCm": 129.5,
+        "lengthCm": 74.9,
+        "sleeveCm": 31.1,
+        "inStock": true
+      }
+    }
+  },
+  {
+    "id": "garment-dye-puffer-navy",
+    "displayTitle": "Garment Dye Puffer - Navy",
+    "subtitle": "Puffer Jacket \u2022 Shell: 100% Nylon",
+    "clothsyTitle": "Puffer Jacket - Garment Dye Puffer - Navy",
+    "category": "jacket",
+    "occasions": [
+      "Casual",
+      "Weekend"
+    ],
+    "price": 550.0,
+    "currency": "USD",
+    "description": "Shell: 100% Nylon \u2022 Fill: 90% Duck Down / 10% Duck Feathers \u2022 Fully lined \u2022 Garment dyed",
+    "origin": "Made in China",
+    "sourceUrl": "https://corridornyc.com/products/garment-dye-puffer-navy",
+    "imageUrl": "/products/garment-dye-puffer-navy.jpg",
+    "galleryImages": [
+      "/products/garment-dye-puffer-navy.jpg",
+      "/products/garment-dye-puffer-navy-2.jpg"
+    ],
+    "intendedFit": "oversized",
+    "fabricFeel": {
+      "stretch": 1,
+      "weight": 2,
+      "drape": 2,
+      "composition": "Shell: 100% Nylon"
+    },
+    "colors": [
+      {
+        "name": "Navy",
+        "hex": "#22304e",
+        "isSolidRecolorReady": true
+      }
+    ],
+    "sizes": {
+      "S": {
+        "shoulderCm": 48.9,
+        "chestCm": 118.1,
+        "lengthCm": 67.9,
+        "sleeveCm": 61.0,
+        "inStock": true
+      },
+      "M": {
+        "shoulderCm": 50.8,
+        "chestCm": 123.2,
+        "lengthCm": 70.5,
+        "sleeveCm": 62.2,
+        "inStock": true
+      },
+      "L": {
+        "shoulderCm": 52.7,
+        "chestCm": 130.8,
+        "lengthCm": 73.0,
+        "sleeveCm": 63.5,
+        "inStock": true
+      },
+      "XL": {
+        "shoulderCm": 54.6,
+        "chestCm": 138.4,
+        "lengthCm": 75.6,
+        "sleeveCm": 64.8,
+        "inStock": true
+      }
+    }
+  },
+  {
+    "id": "chico-cardigan-brown",
+    "displayTitle": "Chico Cardigan - Brown",
+    "subtitle": "Cardigan \u2022 70% Ultrafine Merino Wool 30% Cashmere",
+    "clothsyTitle": "Cardigan - Chico Cardigan - Brown",
+    "category": "sweater",
+    "occasions": [
+      "Office",
+      "Casual"
+    ],
+    "price": 525.0,
+    "currency": "USD",
+    "description": "70% Ultrafine Merino Wool 30% Cashmere \u2022 Jacquard knit \u2022 Double top-entry hip pockets \u2022 Horn buttons",
+    "origin": "Made in China",
+    "sourceUrl": "https://corridornyc.com/products/chico-cardigan-brown",
+    "imageUrl": "/products/chico-cardigan-brown.jpg",
+    "galleryImages": [
+      "/products/chico-cardigan-brown.jpg",
+      "/products/chico-cardigan-brown-2.jpg"
+    ],
+    "intendedFit": "regular",
+    "fabricFeel": {
+      "stretch": 2,
+      "weight": 2,
+      "drape": 2,
+      "composition": "70% Ultrafine Merino Wool 30% Cashmere"
+    },
+    "colors": [
+      {
+        "name": "Brown",
+        "hex": "#5c4232",
+        "isSolidRecolorReady": true
+      }
+    ],
+    "sizes": {
+      "S": {
+        "shoulderCm": 40.6,
+        "chestCm": 110.5,
+        "lengthCm": 61.6,
+        "sleeveCm": 62.2,
+        "inStock": true
+      },
+      "M": {
+        "shoulderCm": 43.2,
+        "chestCm": 115.6,
+        "lengthCm": 64.1,
+        "sleeveCm": 63.5,
+        "inStock": true
+      },
+      "L": {
+        "shoulderCm": 47.0,
+        "chestCm": 123.2,
+        "lengthCm": 66.7,
+        "sleeveCm": 65.4,
+        "inStock": true
+      },
+      "XL": {
+        "shoulderCm": 50.8,
+        "chestCm": 130.8,
+        "lengthCm": 69.2,
+        "sleeveCm": 67.3,
+        "inStock": true
+      }
+    }
+  },
+  {
+    "id": "washed-terry-t-shirt-black",
+    "displayTitle": "Washed Terry T-Shirt - Black",
+    "subtitle": "T-Shirt \u2022 100% Cotton",
+    "clothsyTitle": "T-Shirt - Washed Terry T-Shirt - Black",
+    "category": "tshirt",
+    "occasions": [
+      "Casual",
+      "Weekend"
+    ],
+    "price": 95.0,
+    "currency": "USD",
+    "description": "100% Cotton \u2022 6 oz Lightweight Terrycloth \u2022 Faded garment wash \u2022 Soft hand",
+    "origin": "Made in Portugal",
+    "sourceUrl": "https://corridornyc.com/products/washed-terry-t-shirt-black",
+    "imageUrl": "/products/washed-terry-t-shirt-black.jpg",
+    "galleryImages": [
+      "/products/washed-terry-t-shirt-black.jpg"
+    ],
+    "intendedFit": "regular",
+    "fabricFeel": {
+      "stretch": 2,
+      "weight": 1,
+      "drape": 2,
+      "composition": "100% Cotton",
+      "care": "Faded garment wash"
+    },
+    "colors": [
+      {
+        "name": "Black",
+        "hex": "#202226",
+        "isSolidRecolorReady": true
+      }
+    ],
+    "sizes": {
+      "S": {
+        "shoulderCm": 45.1,
+        "chestCm": 109.2,
+        "lengthCm": 67.3,
+        "sleeveCm": 27.3,
+        "inStock": true
+      },
+      "M": {
+        "shoulderCm": 47.6,
+        "chestCm": 114.3,
+        "lengthCm": 69.8,
+        "sleeveCm": 28.6,
+        "inStock": true
+      },
+      "L": {
+        "shoulderCm": 50.2,
+        "chestCm": 121.9,
+        "lengthCm": 72.4,
+        "sleeveCm": 29.8,
+        "inStock": true
+      },
+      "XL": {
+        "shoulderCm": 52.7,
+        "chestCm": 129.5,
+        "lengthCm": 74.9,
+        "sleeveCm": 31.1,
+        "inStock": true
+      }
+    }
+  },
+  {
+    "id": "brushed-alpaca-polo-black",
+    "displayTitle": "Brushed Alpaca Polo - Black",
+    "subtitle": "LS Polo \u2022 60% Baby Alpaca 35% Recycled Polyamide 5% Merino Wool",
+    "clothsyTitle": "LS Polo - Brushed Alpaca Polo - Black",
+    "category": "shirt",
+    "occasions": [
+      "Office",
+      "Casual"
+    ],
+    "price": 325.0,
+    "currency": "USD",
+    "description": "60% Baby Alpaca 35% Recycled Polyamide 5% Merino Wool \u2022 10 Gauge knit \u2022 Jersey stitch \u2022 Brushed fabric",
+    "origin": "Made in Peru",
+    "sourceUrl": "https://corridornyc.com/products/brushed-alpaca-polo-black",
+    "imageUrl": "/products/brushed-alpaca-polo-black.jpg",
+    "galleryImages": [
+      "/products/brushed-alpaca-polo-black.jpg",
+      "/products/brushed-alpaca-polo-black-2.jpg"
+    ],
+    "intendedFit": "regular",
+    "fabricFeel": {
+      "stretch": 2,
+      "weight": 2,
+      "drape": 2,
+      "composition": "60% Baby Alpaca 35% Recycled Polyamide 5% Merino Wool"
+    },
+    "colors": [
+      {
+        "name": "Black",
+        "hex": "#202226",
+        "isSolidRecolorReady": true
+      }
+    ],
+    "sizes": {
+      "S": {
+        "shoulderCm": 40.6,
+        "chestCm": 109.2,
+        "lengthCm": 64.8,
+        "sleeveCm": 62.9,
+        "inStock": false
+      },
+      "M": {
+        "shoulderCm": 43.2,
+        "chestCm": 114.3,
+        "lengthCm": 67.3,
+        "sleeveCm": 64.1,
+        "inStock": true
+      },
+      "L": {
+        "shoulderCm": 45.7,
+        "chestCm": 121.9,
+        "lengthCm": 69.8,
+        "sleeveCm": 65.4,
+        "inStock": true
+      },
+      "XL": {
+        "shoulderCm": 48.3,
+        "chestCm": 129.5,
+        "lengthCm": 72.4,
+        "sleeveCm": 66.7,
+        "inStock": true
+      }
+    }
+  },
+  {
+    "id": "nightingale-cardigan",
+    "displayTitle": "Nightingale Cardigan",
+    "subtitle": "Cardigan \u2022 55% Pima Cotton 27% Suri Alpaca 16% Wool 2% Polyamide",
+    "clothsyTitle": "Cardigan - Nightingale Cardigan",
+    "category": "sweater",
+    "occasions": [
+      "Office",
+      "Casual"
+    ],
+    "price": 565.0,
+    "currency": "USD",
+    "description": "55% Pima Cotton 27% Suri Alpaca 16% Wool 2% Polyamide \u2022 3 Gauge knit \u2022 Jacquard stitch \u2022 Hand-dyed boucle yarn",
+    "origin": "Made in Peru",
+    "sourceUrl": "https://corridornyc.com/products/nightingale-cardigan",
+    "imageUrl": "/products/nightingale-cardigan.jpg",
+    "galleryImages": [
+      "/products/nightingale-cardigan.jpg",
+      "/products/nightingale-cardigan-2.jpg"
+    ],
+    "intendedFit": "regular",
+    "fabricFeel": {
+      "stretch": 2,
+      "weight": 2,
+      "drape": 2,
+      "composition": "55% Pima Cotton 27% Suri Alpaca 16% Wool 2% Polyamide"
+    },
+    "colors": [
+      {
+        "name": "Black",
+        "hex": "#202226",
+        "isSolidRecolorReady": true
+      }
+    ],
+    "sizes": {
+      "S": {
+        "shoulderCm": 45.1,
+        "chestCm": 106.7,
+        "lengthCm": 61.9,
+        "sleeveCm": 61.6,
+        "inStock": false
+      },
+      "M": {
+        "shoulderCm": 46.4,
+        "chestCm": 111.8,
+        "lengthCm": 64.5,
+        "sleeveCm": 62.9,
+        "inStock": true
+      },
+      "L": {
+        "shoulderCm": 48.3,
+        "chestCm": 114.3,
+        "lengthCm": 67.0,
+        "sleeveCm": 64.8,
+        "inStock": true
+      },
+      "XL": {
+        "shoulderCm": 50.2,
+        "chestCm": 121.9,
+        "lengthCm": 69.5,
+        "sleeveCm": 66.7,
+        "inStock": true
+      }
+    }
+  }
+]

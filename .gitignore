@@ -1,0 +1,21 @@
+# Dependencies & build output
+node_modules/
+.next/
+out/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local server caches & raw media blobs
+.cache/
+
+# Environment secrets (never commit CLOTHSY_API_KEY)
+.env
+.env.local
+.env.*.local
+
+# OS / Editor noise
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
