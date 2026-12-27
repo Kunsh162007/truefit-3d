@@ -40,15 +40,17 @@ export async function GET() {
   // 2. Clothsy Live Key Check (0 credits)
   const clothsyCheck = await verifyLiveClothsyKeyZeroCost();
 
-  // 3. Selfie Blocker & MediaPipe Gatekeeper check
+  // 3. Selfie Blocker & MediaPipe Gatekeeper check (full 33-landmark array with hips hidden)
+  const selfieLandmarks = Array.from({ length: 33 }, (_, idx) => {
+    if (idx === 0) return { x: 0.5, y: 0.18, visibility: 0.98 };
+    if (idx === 11) return { x: 0.35, y: 0.42, visibility: 0.98 };
+    if (idx === 12) return { x: 0.65, y: 0.42, visibility: 0.98 };
+    if (idx === 23 || idx === 24) return { x: 0.45, y: 0.9, visibility: 0.05 };
+    return { x: 0.5, y: 0.3, visibility: 0.9 };
+  });
   const selfieTest = validateStandingPhoto({
     poseCount: 1,
-    landmarks: [
-      { x: 0.5, y: 0.25, visibility: 0.99 },
-      ...Array.from({ length: 10 }, () => ({ x: 0.5, y: 0.3, visibility: 0.9 })),
-      { x: 0.35, y: 0.75, visibility: 0.95 },
-      { x: 0.65, y: 0.75, visibility: 0.95 },
-    ],
+    landmarks: selfieLandmarks,
     imageWidth: 800,
     imageHeight: 1000,
     fileSizeBytes: 80_000,
