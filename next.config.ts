@@ -1,7 +1,13 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
+const ndarrayPixelsBrowserPath = path.resolve(
+  process.cwd(),
+  "node_modules/ndarray-pixels/dist/ndarray-pixels-browser.js"
+);
+
 const nextConfig: NextConfig = {
-  outputFileTracingRoot: process.cwd(),
+  ...(process.platform === "win32" ? { outputFileTracingRoot: process.cwd() } : {}),
   transpilePackages: [
     "clothsy-ai",
     "@gltf-transform/core",
@@ -10,6 +16,7 @@ const nextConfig: NextConfig = {
     "property-graph",
     "ktx-parse",
     "ndarray",
+    "ndarray-ops",
     "ndarray-lanczos",
     "ndarray-pixels",
   ],
@@ -27,6 +34,8 @@ const nextConfig: NextConfig = {
       ...config.resolve.alias,
       sharp$: false,
       "onnxruntime-node$": false,
+      "ndarray-pixels$": ndarrayPixelsBrowserPath,
+      "ndarray-pixels": ndarrayPixelsBrowserPath,
     };
     return config;
   },

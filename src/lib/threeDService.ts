@@ -1,6 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { Document, NodeIO } from "@gltf-transform/core";
-import { dedup, prune, quantize, weld } from "@gltf-transform/functions";
 import { kvGet, kvSet } from "@/lib/cache";
 import { getServerConfig } from "@/lib/config";
 import { getLocalRawMedia, putRawMedia } from "@/lib/storage";
@@ -12,6 +10,10 @@ const THREE_D_DISCLOSURE =
 
 /** Compresses/deduplicates a glTF/GLB buffer using MIT @gltf-transform/core. */
 export async function optimizeGlbBuffer(rawGlb: Buffer): Promise<Buffer> {
+  const [{ NodeIO }, { dedup, prune, quantize, weld }] = await Promise.all([
+    import("@gltf-transform/core"),
+    import("@gltf-transform/functions"),
+  ]);
   const io = new NodeIO();
   const doc = await io.readBinary(new Uint8Array(rawGlb));
   await doc.transform(dedup(), weld(), quantize(), prune());
@@ -24,6 +26,10 @@ export async function optimizeGlbBuffer(rawGlb: Buffer): Promise<Buffer> {
  * so Practice Mode (MOCK_MODE) returns a real loadable 3D model without needing a GPU.
  */
 export async function createMockGlbBuffer(): Promise<Buffer> {
+  const [{ Document, NodeIO }, { dedup, prune, quantize, weld }] = await Promise.all([
+    import("@gltf-transform/core"),
+    import("@gltf-transform/functions"),
+  ]);
   const doc = new Document();
   const buffer = doc.createBuffer("mock-3d-buffer");
 
