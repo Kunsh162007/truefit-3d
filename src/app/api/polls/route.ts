@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { kvSet } from "@/lib/cache";
-import { getServerConfig } from "@/lib/config";
+import { resolveRequestOrigin } from "@/lib/config";
 import { FriendPoll, SizeCode } from "@/types/truefit";
 
 const POLL_TTL_SECONDS = 7 * 24 * 3600;
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     };
 
     await kvSet(`poll:${pollId}`, poll, POLL_TTL_SECONDS);
-    const { appUrl } = getServerConfig();
+    const appUrl = resolveRequestOrigin(req);
 
     return NextResponse.json(
       {

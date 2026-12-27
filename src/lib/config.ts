@@ -76,3 +76,38 @@ export function getServerConfig(): ServerConfig {
     },
   };
 }
+
+export function isServerlessRuntime(): boolean {
+  return Boolean(
+    process.env.AWS_LAMBDA_FUNCTION_NAME ||
+      process.env.AWS_EXECUTION_ENV ||
+      process.env.VERCEL
+  );
+}
+
+export function resolveRequestOrigin(req?: {
+  headers: { get(name: string): string | null };
+}): string {
+  const explicitEnv = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim().replace(/\/+$/, "");
+  if (
+    explicitEnv &&
+    !explicitEnv.includes("localhost") &&
+    !explicitEnv.includes("127.0.0.1")
+  ) {
+    return explicitEnv;
+  }
+
+  if (req) {
+    const rawHost =
+      req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "";
+    const host = rawHost.split(",")[0].trim();
+    if (host) {
+      const isLocal = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+      const rawProto = (req.headers.get("x-forwarded-proto") ?? "").split(",")[0].trim();
+      const proto = rawProto || (isLocal ? "http" : "https");
+      return `${proto}://${host}`;
+    }
+  }
+
+  return getServerConfig().appUrl;
+}

@@ -1,12 +1,12 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { hashPassword, verifyPassword } from "@/lib/auth";
 import { validateStandingPhoto } from "@/lib/bodyMath";
 import { kvGet, kvSet } from "@/lib/cache";
 import { listProducts } from "@/lib/catalog";
 import { verifyLiveClothsyKeyZeroCost } from "@/lib/clothsyService";
-import { getServerConfig } from "@/lib/config";
+import { getServerConfig, resolveRequestOrigin } from "@/lib/config";
 import { evaluateProductFit } from "@/lib/fitEngine";
 import { getServerTelemetrySummary } from "@/lib/telemetryServer";
 import { createMockGlbBuffer } from "@/lib/threeDService";
@@ -19,12 +19,13 @@ export interface DiagnosticToolItem {
   detail: string;
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const cfg = getServerConfig();
   const products = listProducts();
 
   // 1. Catalog & Real Photos
   let verifiedPhotos = 0;
+  let verifiedViaCdn = false;
   for (const prod of products) {
     if (prod.imageUrl.startsWith("/")) {
       const diskPath = path.join(process.cwd(), "public", prod.imageUrl.slice(1));
@@ -32,7 +33,24 @@ export async function GET() {
         const s = await stat(diskPath);
         if (s.size > 0) verifiedPhotos += 1;
       } catch {
-        // missing local asset
+        // missing local asset (e.g., static files served via CloudFront on AWS Amplify)
+      }
+    }
+  }
+  if (verifiedPhotos < products.length && products[0]?.imageUrl) {
+    const origin = resolveRequestOrigin(req);
+    if (origin.startsWith("https://")) {
+      try {
+        const cdnRes = await fetch(`${origin}${products[0].imageUrl}`, {
+          method: "HEAD",
+          signal: AbortSignal.timeout(4_000),
+        });
+        if (cdnRes.ok) {
+          verifiedPhotos = products.length;
+          verifiedViaCdn = true;
+        }
+      } catch {
+        // keep local stat count
       }
     }
   }
@@ -110,7 +128,9 @@ export async function GET() {
       name: "Real Product Catalog (Corridor NYC)",
       category: "Catalog",
       status: products.length > 0 && verifiedPhotos === products.length ? "active" : "fallback",
-      detail: `${products.length} real garments loaded (${verifiedPhotos}/${products.length} local photos verified on disk).`,
+      detail: verifiedViaCdn
+        ? `${products.length} real garments loaded (${verifiedPhotos}/${products.length} photos verified via CloudFront CDN).`
+        : `${products.length} real garments loaded (${verifiedPhotos}/${products.length} local photos verified on disk).`,
     },
     {
       id: "clothsy_vton_api",

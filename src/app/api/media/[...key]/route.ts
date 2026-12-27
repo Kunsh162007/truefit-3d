@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getServerConfig } from "@/lib/config";
 import { getLocalRawMedia } from "@/lib/storage";
+import { createMockGlbBuffer } from "@/lib/threeDService";
 
 export async function GET(
   req: NextRequest,
@@ -7,7 +9,20 @@ export async function GET(
 ) {
   const { key } = await context.params;
   const joinedKey = key.join("/");
-  const file = await getLocalRawMedia(joinedKey);
+  let file = await getLocalRawMedia(joinedKey);
+  if (
+    !file &&
+    joinedKey.startsWith("models/") &&
+    joinedKey.endsWith(".glb") &&
+    (getServerConfig().mockMode || !getServerConfig().modal.enabled)
+  ) {
+    const bytes = await createMockGlbBuffer();
+    file = {
+      bytes,
+      contentType: "model/gltf-binary",
+      etag: `"mock-${joinedKey}"`,
+    };
+  }
   if (!file) {
     return NextResponse.json({ error: "Media file not found", code: "NOT_FOUND" }, { status: 404 });
   }

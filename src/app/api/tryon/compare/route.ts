@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ClothsyServiceError, createParallelCompareJobs } from "@/lib/clothsyService";
+import { resolveRequestOrigin } from "@/lib/config";
 import {
   BodyMeasurementsCm,
   FitPreference,
@@ -41,6 +42,7 @@ export async function POST(req: NextRequest) {
         requestedSize: body.requestedSize,
         body: body.body,
         poseValidation: body.poseValidation,
+        requestOrigin: resolveRequestOrigin(req),
       },
     });
 

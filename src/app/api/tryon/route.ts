@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { ClothsyServiceError, createTryOnJob } from "@/lib/clothsyService";
+import { resolveRequestOrigin } from "@/lib/config";
 import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/rateLimit";
 import {
   BodyMeasurementsCm,
@@ -81,6 +82,7 @@ export async function POST(req: NextRequest) {
       poseValidation: payload.poseValidation,
       forceOutOfStockOverride: payload.forceOutOfStockOverride,
       idempotencyKey: payload.idempotencyKey,
+      requestOrigin: resolveRequestOrigin(req),
       customGarment: payload.customGarment,
     });
 

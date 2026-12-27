@@ -11,7 +11,7 @@ import { buildCustomGarmentVirtualProduct } from "@/data/standardSizeCharts";
 import { kvGet, kvSet } from "@/lib/cache";
 import { getProductById } from "@/lib/catalog";
 import { coalesceInFlight } from "@/lib/singleflight";
-import { getServerConfig } from "@/lib/config";
+import { getServerConfig, isServerlessRuntime } from "@/lib/config";
 import { buildClothsyPromptTitle, evaluateProductFit } from "@/lib/fitEngine";
 import {
   recordCreditSaved,
@@ -198,12 +198,14 @@ export async function uploadShopperStandingPhoto(params: {
 
 async function resolveGarmentForClothsy(
   product: ProductItem,
-  customBytes?: Buffer
+  customBytes?: Buffer,
+  requestOrigin?: string
 ): Promise<{
   garmentRef: { url: string } | { imageId: string };
   garmentHash: string;
 }> {
   const { mockMode, appUrl } = getServerConfig();
+  const effectiveAppUrl = (requestOrigin || appUrl).replace(/\/+$/, "");
 
   // Case 1: Custom uploaded .jpg/.png bytes from Judge Sandbox
   if (customBytes) {
@@ -250,14 +252,15 @@ async function resolveGarmentForClothsy(
 
   // Case 3: Local store catalog SKU (e.g. "/products/indigo-denim-jacket.jpg")
   const garmentHash = createHash("sha256").update(`${product.id}:${product.imageUrl}`).digest("hex");
-  const isLocalHost = appUrl.includes("localhost") || appUrl.includes("127.0.0.1");
+  const isLocalHost =
+    effectiveAppUrl.includes("localhost") || effectiveAppUrl.includes("127.0.0.1");
 
   if (product.imageUrl.startsWith("/")) {
     const cleanRelPath = product.imageUrl.replace(/^\/+/, "");
     const diskPath = path.join(process.cwd(), "public", cleanRelPath);
 
     if (mockMode) {
-      return { garmentRef: { url: `${appUrl}${product.imageUrl}` }, garmentHash };
+      return { garmentRef: { url: `${effectiveAppUrl}${product.imageUrl}` }, garmentHash };
     }
 
     // If deployed on localhost OR public HTTPS CDN isn't ready, upload local SKU image directly to Clothsy (free, 24h ID)
@@ -285,7 +288,7 @@ async function resolveGarmentForClothsy(
       }
     }
 
-    return { garmentRef: { url: `${appUrl}${product.imageUrl}` }, garmentHash };
+    return { garmentRef: { url: `${effectiveAppUrl}${product.imageUrl}` }, garmentHash };
   }
 
   return { garmentRef: { url: product.imageUrl }, garmentHash };
@@ -303,6 +306,7 @@ export interface CreateTryOnInput {
   poseValidation?: PhotoValidationResult;
   forceOutOfStockOverride?: boolean;
   idempotencyKey?: string;
+  requestOrigin?: string;
   customGarment?: {
     imageUrl?: string;
     imageBytes?: Buffer;
@@ -425,7 +429,8 @@ export async function createTryOnJob(input: CreateTryOnInput): Promise<CreateTry
   const { mockMode } = getServerConfig();
   const resolvedGarment = await resolveGarmentForClothsy(
     product,
-    input.customGarment?.imageBytes
+    input.customGarment?.imageBytes,
+    input.requestOrigin
   );
   const personKeyPart = input.personHash ?? input.personImageId;
   const cacheKey = createHash("sha256")
@@ -546,7 +551,30 @@ export async function createParallelCompareJobs(params: {
 export async function getTryOnJobStatus(jobId: string): Promise<TryOnJobRecord | null> {
   return coalesceInFlight(`poll:${jobId}`, async () => {
     const job = await kvGet<TryOnJobRecord>(`tryon:job:${jobId}`);
-    if (!job) return null;
+    if (!job) {
+      if (jobId.startsWith("mock_tryon_")) {
+        const now = new Date().toISOString();
+        return {
+          id: jobId,
+          status: "success",
+          cached: false,
+          mockMode: true,
+          productId: "utility-jacket-green",
+          chosenSize: "M",
+          fitPreference: "regular",
+          personImageId: "img_mock_stateless",
+          resultUrl: "/products/utility-jacket-green.jpg",
+          aiLabel: {
+            notice: "AI-generated virtual try-on preview (Clothsy AI — Practice Mode)",
+            iptcDigitalSourceType: "compositeWithTrainedAlgorithmicMedia",
+          },
+          latencyMs: 900,
+          createdAt: now,
+          updatedAt: now,
+        };
+      }
+      return null;
+    }
 
     if (job.status === "success" || job.status === "failed" || job.status === "blocked_out_of_stock") {
       return job;
@@ -617,7 +645,9 @@ export async function getTryOnJobStatus(jobId: string): Promise<TryOnJobRecord |
             buf,
             contentType
           );
-          finalUrl = stored.url;
+          if (getServerConfig().r2.enabled || !isServerlessRuntime()) {
+            finalUrl = stored.url;
+          }
           rawMediaKey = stored.key;
         }
       } catch {
