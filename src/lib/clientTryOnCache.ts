@@ -15,8 +15,9 @@ interface StoredTryOnHistoryItem extends ClientCachedEntry {
   key: string;
 }
 
-const STORAGE_KEY = "truefit3d.tryon.cache.v2";
-const MAX_PERSISTED_ITEMS = 24;
+const STORAGE_KEY = "truefit3d.tryon.cache.v3";
+const LEGACY_STORAGE_KEY = "truefit3d.tryon.cache.v2";
+const MAX_PERSISTED_ITEMS = 18;
 const MAX_AGE_MS = 23.5 * 3600 * 1000;
 
 const CLIENT_RAM_CACHE = new Map<string, ClientCachedEntry>();
@@ -35,19 +36,55 @@ function hydrateOnce(): void {
   if (hydratedFromStorage || typeof window === "undefined") return;
   hydratedFromStorage = true;
   try {
-    // Purge legacy heavy localStorage try-on cache so reloads stay fast & clean
-    window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as StoredTryOnHistoryItem[];
+    if (!Array.isArray(parsed)) return;
+    const now = Date.now();
+    for (const item of parsed) {
+      if (!item?.key || !item.displayUrl) continue;
+      if (now - (item.cachedAtMs ?? 0) > MAX_AGE_MS) continue;
+      if (item.job?.mockMode) continue;
+      CLIENT_RAM_CACHE.set(item.key, {
+        job: item.job,
+        fitReport: item.fitReport,
+        displayUrl: item.displayUrl,
+        cachedAtMs: item.cachedAtMs,
+        productId: item.productId,
+        displayTitle: item.displayTitle,
+        colorName: item.colorName,
+        size: item.size,
+      });
+    }
   } catch {
-    // Ignore storage errors
+    // Ignore storage read errors
   }
 }
 
 function persistCache(): void {
-  // Keep generated try-on previews strictly in fast in-memory RAM during this session
-  // (avoids synchronous localStorage JSON stalls and clears cleanly on reload).
-  if (CLIENT_RAM_CACHE.size > MAX_PERSISTED_ITEMS) {
-    const oldestKey = CLIENT_RAM_CACHE.keys().next().value;
-    if (oldestKey) CLIENT_RAM_CACHE.delete(oldestKey);
+  if (typeof window === "undefined") return;
+  const now = Date.now();
+  // Persist lightweight HTTPS / /api/media URLs only (never multi-MB base64 data URLs) so reloads stay instant & lag-free.
+  const entries: StoredTryOnHistoryItem[] = Array.from(CLIENT_RAM_CACHE.entries())
+    .map(([key, val]) => ({ key, ...val }))
+    .filter(
+      (item) =>
+        Boolean(item.displayUrl) &&
+        !item.displayUrl.startsWith("data:") &&
+        !item.job?.mockMode &&
+        now - item.cachedAtMs <= MAX_AGE_MS
+    )
+    .sort((a, b) => b.cachedAtMs - a.cachedAtMs)
+    .slice(0, MAX_PERSISTED_ITEMS);
+
+  for (let limit = entries.length; limit >= 1; limit -= 1) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(entries.slice(0, limit)));
+      return;
+    } catch {
+      // Shrink saved history count cleanly if quota is tight
+    }
   }
 }
 
@@ -119,6 +156,7 @@ export function clearClientTryOnCache(): void {
   hydratedFromStorage = true;
   if (typeof window !== "undefined") {
     try {
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY);
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
       // Ignore storage errors

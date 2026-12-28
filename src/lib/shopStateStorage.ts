@@ -11,7 +11,7 @@ export const SHOP_STORAGE_KEYS = {
   compare: "truefit_compare_items",
   outfit: "truefit_outfit_slots",
   theme: "truefit_theme",
-  fitPass: "truefit3d.fitpass.v2",
+  fitPass: "truefit3d.fitpass.v3",
   heightCm: "truefit_user_height_cm",
   fitPreference: "truefit_user_fit_pref",
 } as const;
@@ -36,17 +36,15 @@ function writeJsonStorage<T>(key: string, value: T): void {
   }
 }
 
-/** Purges previously stored standing photos, selected outfits, compare picks & base64 try-on caches. */
+/** Purges only legacy Practice Mode cache keys (keeps current Live Mode photo, try-on history & selections). */
 export function purgeStaleShopStorage(): void {
   if (typeof window === "undefined") return;
-  const keysToClear = [
-    SHOP_STORAGE_KEYS.compare,
-    SHOP_STORAGE_KEYS.outfit,
-    SHOP_STORAGE_KEYS.fitPass,
+  const legacyKeys = [
     "truefit3d.fitpass.v1",
+    "truefit3d.fitpass.v2",
     "truefit3d.tryon.cache.v2",
   ];
-  for (const key of keysToClear) {
+  for (const key of legacyKeys) {
     try {
       window.localStorage.removeItem(key);
     } catch {
@@ -66,52 +64,31 @@ export function saveStoredCart(items: CartEntry[]): void {
   writeJsonStorage(SHOP_STORAGE_KEYS.cart, items);
 }
 
-/** Compare selections start fresh on reload (not persisted in localStorage). */
+/** Loads persisted compare selections shared across storefront tabs. */
 export function loadStoredCompare(): CompareSelection[] {
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.removeItem(SHOP_STORAGE_KEYS.compare);
-    } catch {
-      // Ignore
-    }
-  }
-  return [];
+  const parsed = readJsonStorage<CompareSelection[]>(SHOP_STORAGE_KEYS.compare, []);
+  return Array.isArray(parsed) ? parsed : [];
 }
 
-/** No-op: keep compare selections strictly in active session memory. */
-export function saveStoredCompare(_items: CompareSelection[]): void {
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.removeItem(SHOP_STORAGE_KEYS.compare);
-    } catch {
-      // Ignore
-    }
-  }
+/** Persists compare selections across reloads and tabs. */
+export function saveStoredCompare(items: CompareSelection[]): void {
+  writeJsonStorage(SHOP_STORAGE_KEYS.compare, items);
 }
 
-/** Complete Look outfit selections start fresh on reload (not persisted in localStorage). */
+/** Loads persisted Complete Look layer selections across storefront tabs. */
 export function loadStoredOutfitSlots(): Partial<Record<OutfitLayerSlot, OutfitLayerSelection>> {
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.removeItem(SHOP_STORAGE_KEYS.outfit);
-    } catch {
-      // Ignore
-    }
-  }
-  return {};
+  const parsed = readJsonStorage<Partial<Record<OutfitLayerSlot, OutfitLayerSelection>>>(
+    SHOP_STORAGE_KEYS.outfit,
+    {}
+  );
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
 }
 
-/** No-op: keep Complete Look selections strictly in active session memory. */
+/** Persists Complete Look layer selections across reloads and tabs. */
 export function saveStoredOutfitSlots(
-  _slots: Partial<Record<OutfitLayerSlot, OutfitLayerSelection>>
+  slots: Partial<Record<OutfitLayerSlot, OutfitLayerSelection>>
 ): void {
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.removeItem(SHOP_STORAGE_KEYS.outfit);
-    } catch {
-      // Ignore
-    }
-  }
+  writeJsonStorage(SHOP_STORAGE_KEYS.outfit, slots);
 }
 
 /** Loads persisted color theme ("light" | "dark"). */
