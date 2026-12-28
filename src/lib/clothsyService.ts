@@ -99,15 +99,20 @@ function mapClothsyError(err: unknown, stage?: string): ClothsyServiceError {
       err.code === "UNAVAILABLE" ||
       err.code === "START_FAILED"
     ) {
+      const safeDetail = err.message
+        ? err.message.replace(/clsy_[A-Za-z0-9_-]+/g, "[redacted]").slice(0, 140)
+        : "Try-on start failed upstream.";
       return new ClothsyServiceError(
         err.status || 503,
         err.code,
-        "Clothsy AI's virtual try-on servers are temporarily busy or waking up (HTTP 503 — 0 credits were charged). Please tap Retry Try-On in a few seconds."
+        `Clothsy AI returned HTTP ${err.status || 503} (${err.code}${stage ? ` at ${stage}` : ""}) — 0 credits were charged: ${safeDetail}`
       );
     }
     const baseFriendly = friendlyMessage(err);
     const diagnosticSuffix =
       err.code === "INVALID_IMAGE_ID" || err.code === "IMAGE_DOWNLOAD_FAILED"
+        ? ` (${err.code}${stage ? ` at ${stage}` : ""})`
+        : err.code
         ? ` (${err.code}${stage ? ` at ${stage}` : ""})`
         : "";
     return new ClothsyServiceError(err.status || 500, err.code, `${baseFriendly}${diagnosticSuffix}`);
@@ -265,13 +270,20 @@ async function resolveGarmentForClothsy(
     const cachedId = forceFresh ? null : await kvGet<string>(uploadCacheKey);
     if (cachedId) return { garmentRef: { imageId: cachedId }, garmentHash };
 
+  try {
     const client = getLiveClothsyClient();
-    const uploaded = await client.images.upload(customBytes, {
-      filename: mime === "image/png" ? "garment.png" : "garment.jpg",
-      contentType: mime,
-    });
+    const uploaded = await client.images.upload(
+      new Uint8Array(customBytes.buffer, customBytes.byteOffset, customBytes.byteLength),
+      {
+        filename: mime === "image/png" ? "garment.png" : "garment.jpg",
+        contentType: mime,
+      }
+    );
     await kvSet(uploadCacheKey, uploaded.id, IMAGE_ID_TTL_SEC);
     return { garmentRef: { imageId: uploaded.id }, garmentHash };
+  } catch (err) {
+    throw mapClothsyError(err, "custom_garment_upload");
+  }
   }
 
   // Case 2: External HTTPS URL pasted into Judge Sandbox
