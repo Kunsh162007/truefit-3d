@@ -405,5 +405,6 @@ export interface AuthProfileSync {
   savedPersonImageId?: string;
   savedBody?: BodyMeasurementsCm;
   history: TryOnHistoryItem[];
+  recentSearches?: string[];
   updatedAt: string;
 }

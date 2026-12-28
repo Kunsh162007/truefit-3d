@@ -52,6 +52,7 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
   // Hybrid Search State
   const [searchInput, setSearchInput] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
 
   // Dark / Light Grayish Theme State
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -177,6 +178,76 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
 
     return unsubscribe;
   }, []);
+
+  useEffect(() => {
+    if (!authUser) {
+      setRecentSearches([]);
+      return;
+    }
+    try {
+      const localKey = `truefit_recent_searches:${authUser.id}`;
+      const localRaw = window.localStorage.getItem(localKey);
+      const localList = localRaw ? (JSON.parse(localRaw) as string[]) : [];
+      const cloudList = Array.isArray(authProfile?.recentSearches) ? authProfile.recentSearches : [];
+      const seen = new Set<string>();
+      const merged: string[] = [];
+      for (const q of [...cloudList, ...(Array.isArray(localList) ? localList : [])]) {
+        const clean = typeof q === "string" ? q.trim() : "";
+        if (!clean || seen.has(clean.toLowerCase())) continue;
+        seen.add(clean.toLowerCase());
+        merged.push(clean);
+        if (merged.length >= 12) break;
+      }
+      setRecentSearches(merged);
+    } catch {
+      setRecentSearches(Array.isArray(authProfile?.recentSearches) ? authProfile.recentSearches : []);
+    }
+  }, [authUser, authProfile?.recentSearches]);
+
+  function recordSignedInSearch(rawQuery: string) {
+    const clean = rawQuery.trim().slice(0, 80);
+    if (!clean || !authUser) return;
+    setRecentSearches((prev) => {
+      const lower = clean.toLowerCase();
+      const next = [clean, ...prev.filter((q) => q.toLowerCase() !== lower)].slice(0, 12);
+      try {
+        window.localStorage.setItem(`truefit_recent_searches:${authUser.id}`, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+    void fetch("/api/auth/me", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ appendSearch: clean }),
+    })
+      .then((r) => r.json())
+      .then((d: { profile?: AuthProfileSync }) => {
+        if (d.profile) setAuthProfile(d.profile);
+      })
+      .catch(() => {});
+  }
+
+  function clearSignedInSearches() {
+    setRecentSearches([]);
+    if (!authUser) return;
+    try {
+      window.localStorage.removeItem(`truefit_recent_searches:${authUser.id}`);
+    } catch {
+      // Ignore storage errors
+    }
+    void fetch("/api/auth/me", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clearSearches: true }),
+    })
+      .then((r) => r.json())
+      .then((d: { profile?: AuthProfileSync }) => {
+        if (d.profile) setAuthProfile(d.profile);
+      })
+      .catch(() => {});
+  }
 
   useEffect(() => {
     if (!storageReady) return;
@@ -344,12 +415,21 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
         }}
         onSubmitSearch={(e) => {
           e.preventDefault();
-          setAppliedSearch(searchInput.trim());
+          const trimmed = searchInput.trim();
+          setAppliedSearch(trimmed);
+          if (trimmed) recordSignedInSearch(trimmed);
         }}
         onClearSearch={() => {
           setSearchInput("");
           setAppliedSearch("");
         }}
+        recentSearches={recentSearches}
+        onSelectRecentSearch={(q) => {
+          setSearchInput(q);
+          setAppliedSearch(q);
+          recordSignedInSearch(q);
+        }}
+        onClearRecentSearches={clearSignedInSearches}
         theme={theme}
         onToggleTheme={handleToggleTheme}
         cartCount={cartItems.length}

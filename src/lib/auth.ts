@@ -387,10 +387,13 @@ export async function saveUserProfileSync(params: {
   savedPersonImageId?: string;
   savedBody?: BodyMeasurementsCm;
   appendHistory?: TryOnHistoryItem;
+  appendSearch?: string;
+  clearSearches?: boolean;
 }): Promise<AuthProfileSync> {
   const existing = (await getUserProfileSync(params.userId)) ?? {
     userId: params.userId,
     history: [],
+    recentSearches: [],
     updatedAt: new Date().toISOString(),
   };
 
@@ -402,6 +405,18 @@ export async function saveUserProfileSync(params: {
     ].slice(0, 20);
   }
 
+  let recentSearches = Array.isArray(existing.recentSearches) ? existing.recentSearches : [];
+  if (params.clearSearches) {
+    recentSearches = [];
+  } else if (params.appendSearch && params.appendSearch.trim()) {
+    const clean = params.appendSearch.trim().slice(0, 80);
+    const lower = clean.toLowerCase();
+    recentSearches = [
+      clean,
+      ...recentSearches.filter((q) => q.toLowerCase() !== lower),
+    ].slice(0, 12);
+  }
+
   const next: AuthProfileSync = {
     userId: params.userId,
     savedHeightCm: params.savedHeightCm ?? existing.savedHeightCm,
@@ -409,6 +424,7 @@ export async function saveUserProfileSync(params: {
     savedPersonImageId: params.savedPersonImageId ?? existing.savedPersonImageId,
     savedBody: params.savedBody ?? existing.savedBody,
     history,
+    recentSearches,
     updatedAt: new Date().toISOString(),
   };
 

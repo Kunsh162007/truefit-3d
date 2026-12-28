@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { Menu, Moon, Search, ShoppingBag, Sun, X } from "lucide-react";
+import React, { useState } from "react";
+import { Clock, Menu, Moon, Search, ShoppingBag, Sun, X } from "lucide-react";
 import { AuthUser } from "@/types/truefit";
 
 interface NavbarProps {
@@ -9,6 +9,9 @@ interface NavbarProps {
   onSearchQueryChange: (q: string) => void;
   onSubmitSearch: (e: React.FormEvent) => void;
   onClearSearch: () => void;
+  recentSearches?: string[];
+  onSelectRecentSearch?: (q: string) => void;
+  onClearRecentSearches?: () => void;
   theme: "light" | "dark";
   onToggleTheme: () => void;
   cartCount: number;
@@ -46,6 +49,9 @@ export default function Navbar({
   onSearchQueryChange,
   onSubmitSearch,
   onClearSearch,
+  recentSearches = [],
+  onSelectRecentSearch,
+  onClearRecentSearches,
   theme,
   onToggleTheme,
   cartCount,
@@ -54,6 +60,8 @@ export default function Navbar({
   onOpenAuth,
   onOpenCart,
 }: NavbarProps) {
+  const [searchFocused, setSearchFocused] = useState(false);
+  const showRecentDropdown = Boolean(authUser && searchFocused && recentSearches.length > 0);
   return (
     <header className="tf-nav">
       <div className="tf-nav-inner">
@@ -76,8 +84,17 @@ export default function Navbar({
         </div>
 
         {/* Search Bar + Search Button */}
-        <form className="tf-search-form" onSubmit={onSubmitSearch} role="search" aria-label="Search clothing">
-          <div className="tf-search-input-wrap">
+        <form
+          className="tf-search-form"
+          onSubmit={(e) => {
+            setSearchFocused(false);
+            onSubmitSearch(e);
+          }}
+          role="search"
+          aria-label="Search clothing"
+          style={{ position: "relative" }}
+        >
+          <div className="tf-search-input-wrap" style={{ position: "relative" }}>
             <Search
               size={15}
               style={{ position: "absolute", left: 13, color: "var(--muted)", pointerEvents: "none" }}
@@ -87,6 +104,10 @@ export default function Navbar({
               className="tf-search-input"
               placeholder="Search coat for men, dress for women, jeans, shirts…"
               value={searchQuery}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => {
+                setTimeout(() => setSearchFocused(false), 160);
+              }}
               onChange={(e) => onSearchQueryChange(e.target.value)}
             />
             {searchQuery && (
@@ -106,6 +127,85 @@ export default function Navbar({
               >
                 <X size={14} />
               </button>
+            )}
+            {showRecentDropdown && (
+              <div
+                style={{
+                  position: "absolute",
+                  top: "calc(100% + 6px)",
+                  left: 0,
+                  right: 0,
+                  zIndex: 60,
+                  background: "var(--surface)",
+                  border: "1px solid var(--border)",
+                  borderRadius: 12,
+                  boxShadow: "0 10px 28px var(--shadow-soft)",
+                  padding: 6,
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    padding: "4px 8px 6px",
+                    fontSize: "0.7rem",
+                    fontWeight: 700,
+                    color: "var(--muted)",
+                  }}
+                >
+                  <span>Recent searches</span>
+                  {onClearRecentSearches && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        onClearRecentSearches();
+                      }}
+                      style={{
+                        border: "none",
+                        background: "transparent",
+                        color: "var(--ink-soft)",
+                        fontSize: "0.7rem",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                {recentSearches.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setSearchFocused(false);
+                      onSelectRecentSearch?.(q);
+                    }}
+                    style={{
+                      width: "100%",
+                      border: "none",
+                      background: "transparent",
+                      color: "var(--ink)",
+                      borderRadius: 8,
+                      padding: "7px 8px",
+                      fontSize: "0.82rem",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      textAlign: "left",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <Clock size={13} style={{ color: "var(--muted)", flexShrink: 0 }} />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {q}
+                    </span>
+                  </button>
+                ))}
+              </div>
             )}
           </div>
           <button type="submit" className="tf-search-btn">

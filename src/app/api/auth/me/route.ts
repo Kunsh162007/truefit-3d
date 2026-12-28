@@ -53,6 +53,8 @@ export async function PUT(req: NextRequest) {
     savedPersonImageId?: string;
     savedBody?: BodyMeasurementsCm;
     appendHistory?: TryOnHistoryItem;
+    appendSearch?: string;
+    clearSearches?: boolean;
   };
 
   const profile = await saveUserProfileSync({
@@ -62,6 +64,8 @@ export async function PUT(req: NextRequest) {
     savedPersonImageId: body.savedPersonImageId,
     savedBody: body.savedBody,
     appendHistory: body.appendHistory,
+    appendSearch: body.appendSearch,
+    clearSearches: body.clearSearches,
   });
 
   return NextResponse.json({ ok: true, profile });
