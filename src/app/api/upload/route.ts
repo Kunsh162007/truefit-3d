@@ -37,6 +37,8 @@ export async function POST(req: NextRequest) {
     }
 
     const consent = consentRaw === "true" || consentRaw === "on" || consentRaw === "1";
+    const forceFreshRaw = form.get("forceFresh");
+    const forceFresh = forceFreshRaw === "true" || forceFreshRaw === "1";
     let poseValidation: PhotoValidationResult | undefined;
     if (typeof validationRaw === "string" && validationRaw.trim()) {
       try {
@@ -52,6 +54,7 @@ export async function POST(req: NextRequest) {
       filename: file.name || "shopper.jpg",
       consent,
       poseValidation,
+      forceFresh,
     });
 
     return NextResponse.json(result, { status: 201 });

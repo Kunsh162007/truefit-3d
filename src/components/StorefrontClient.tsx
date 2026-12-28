@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Layers, Sparkles, X } from "lucide-react";
 import AuthModal from "@/components/AuthModal";
 import CartDrawer, { CartEntry } from "@/components/CartDrawer";
@@ -21,6 +21,7 @@ import {
   loadStoredCompare,
   loadStoredOutfitSlots,
   loadStoredTheme,
+  purgeStaleShopStorage,
   saveStoredCart,
   saveStoredCompare,
   saveStoredOutfitSlots,
@@ -95,6 +96,7 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
   const [storageReady, setStorageReady] = useState(false);
 
   useEffect(() => {
+    purgeStaleShopStorage();
     setFitPass(loadSavedFitPass());
     setCartItems(loadStoredCart());
     setCompareItems(loadStoredCompare());
@@ -217,13 +219,20 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
     return false;
   }
 
-  const categoryProducts = products.filter((p) => {
-    if (activeCategory === "all") return true;
-    if (activeCategory === "party") return p.occasions.includes("Party");
-    return p.category === activeCategory;
-  });
+  const categoryProducts = useMemo(
+    () =>
+      products.filter((p) => {
+        if (activeCategory === "all") return true;
+        if (activeCategory === "party") return p.occasions.includes("Party");
+        return p.category === activeCategory;
+      }),
+    [products, activeCategory]
+  );
 
-  const searchResult = hybridSearchProducts(categoryProducts, appliedSearch);
+  const searchResult = useMemo(
+    () => hybridSearchProducts(categoryProducts, appliedSearch),
+    [categoryProducts, appliedSearch]
+  );
   const filteredProducts = searchResult.items;
 
   const activeProduct =
@@ -270,9 +279,13 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
   }
 
   function handleForgetMe() {
+    purgeStaleShopStorage();
     clearSavedFitPass();
     clearClientTryOnCache();
     setFitPass(null);
+    setOutfitSlots({});
+    setCompareItems([]);
+    setCompareExpanded(false);
     if (authUser) {
       void fetch("/api/auth/me", { method: "DELETE" });
       setAuthProfile((prev) => (prev ? { ...prev, history: [] } : null));

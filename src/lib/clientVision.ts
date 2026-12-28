@@ -295,6 +295,9 @@ async function preprocessStandingPhotoOnCanvas(
   file: File;
   backgroundRemoved: boolean;
   lightingEnhanced: boolean;
+  maskData: Uint8Array | null;
+  maskW: number;
+  maskH: number;
 }> {
   const { cropRect, wb, meanLuma, removeBackground } = opts;
   const sx = cropRect ? Math.max(0, Math.floor(cropRect.x * img.width)) : 0;
@@ -306,7 +309,7 @@ async function preprocessStandingPhotoOnCanvas(
     ? Math.min(img.height - sy, Math.floor(cropRect.height * img.height))
     : img.height;
 
-  const maxEdge = 1500;
+  const maxEdge = 1080;
   const scale = Math.min(1, maxEdge / Math.max(sw, sh, 1));
   const dw = Math.max(1, Math.round(sw * scale));
   const dh = Math.max(1, Math.round(sh * scale));
@@ -321,8 +324,9 @@ async function preprocessStandingPhotoOnCanvas(
 
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
 
-  // 1) Optional MediaPipe SelfieMulticlass background removal onto a clean studio backdrop (#f3f4f6)
+  // 1) Single-pass MediaPipe SelfieMulticlass mask for studio backdrop (#f3f4f6) + torso width extraction
   let fgAlphaMask: Float32Array | null = null;
+  let savedRawMask: Uint8Array | null = null;
   let maskW = 0;
   let maskH = 0;
   let backgroundRemoved = false;
@@ -335,6 +339,7 @@ async function preprocessStandingPhotoOnCanvas(
         maskW = seg.categoryMask.width;
         maskH = seg.categoryMask.height;
         const rawMask = seg.categoryMask.getAsUint8Array();
+        savedRawMask = rawMask.slice();
         const total = maskW * maskH;
         let fgCount = 0;
         for (let i = 0; i < total; i += 1) {
@@ -369,6 +374,7 @@ async function preprocessStandingPhotoOnCanvas(
     } catch {
       imageSegmenterPromise = null;
       fgAlphaMask = null;
+      savedRawMask = null;
       backgroundRemoved = false;
     }
   }
@@ -441,6 +447,9 @@ async function preprocessStandingPhotoOnCanvas(
     file,
     backgroundRemoved,
     lightingEnhanced: true,
+    maskData: savedRawMask,
+    maskW,
+    maskH,
   };
 }
 
@@ -533,6 +542,9 @@ export async function prepareStandingPhotoInBrowser(
   let backgroundRemoved = false;
   let lightingEnhanced = false;
   let processedFile = compressed;
+  let reusedMask: Uint8Array | null = null;
+  let reusedMaskW = 0;
+  let reusedMaskH = 0;
 
   try {
     const preprocessed = await preprocessStandingPhotoOnCanvas(img, {
@@ -544,6 +556,9 @@ export async function prepareStandingPhotoInBrowser(
     processedFile = preprocessed.file;
     backgroundRemoved = preprocessed.backgroundRemoved;
     lightingEnhanced = preprocessed.lightingEnhanced;
+    reusedMask = preprocessed.maskData;
+    reusedMaskW = preprocessed.maskW;
+    reusedMaskH = preprocessed.maskH;
   } catch {
     cropApplied = false;
     backgroundRemoved = false;
@@ -568,50 +583,35 @@ export async function prepareStandingPhotoInBrowser(
     ls && rs && lh && rh ? (ls.x + rs.x + lh.x + rh.x) / 4 : ls && rs ? (ls.x + rs.x) / 2 : 0.5;
   const shoulderSpanXNorm = ls && rs ? Math.max(0.05, Math.abs(ls.x - rs.x)) : 0.24;
 
-  // Measure real torso & waist silhouette widths from MediaPipe SelfieMulticlass mask, scanning
-  // outward from torso center so hanging arms are excluded and wide photos stay 100% invariant.
+  // Reuse the single-pass SelfieMulticlass mask to measure torso & waist silhouette widths
+  // without running a second slow segmentation pass or blocking the UI on 25 MB ONNX depth downloads.
   let chestMaskWidthFrac: number | undefined;
   let waistMaskWidthFrac: number | undefined;
-  try {
-    const segmenter = await getSingletonImageSegmenter();
-    const seg = segmenter.segment(finalImg);
-    if (seg.categoryMask && seg.categoryMask.width > 16 && seg.categoryMask.height > 16) {
-      const mw = seg.categoryMask.width;
-      const mh = seg.categoryMask.height;
-      const mask = seg.categoryMask.getAsUint8Array();
-      const measureCorridorSpan = (yNorm: number, maxHalfSpanNorm: number): number | undefined => {
-        const y = Math.max(0, Math.min(mh - 1, Math.round(yNorm * mh)));
-        const cx = Math.max(0, Math.min(mw - 1, Math.round(torsoCenterXNorm * mw)));
-        const maxHalfPx = Math.max(2, Math.round(maxHalfSpanNorm * mw));
-        if (mask[y * mw + cx] === 0) return undefined;
-        let left = cx;
-        while (left > Math.max(0, cx - maxHalfPx) && mask[y * mw + (left - 1)] !== 0) {
-          left -= 1;
-        }
-        let right = cx;
-        while (right < Math.min(mw - 1, cx + maxHalfPx) && mask[y * mw + (right + 1)] !== 0) {
-          right += 1;
-        }
-        const spanPx = right - left + 1;
-        return spanPx >= 4 ? spanPx / mw : undefined;
-      };
-      const chestY = shoulderYNorm + (hipYNorm - shoulderYNorm) * 0.28;
-      const waistY = shoulderYNorm + (hipYNorm - shoulderYNorm) * 0.72;
-      chestMaskWidthFrac = measureCorridorSpan(chestY, shoulderSpanXNorm * 0.66);
-      waistMaskWidthFrac = measureCorridorSpan(waistY, shoulderSpanXNorm * 0.58);
-    }
-    seg.close();
-  } catch {
-    // Fall back cleanly to skeletal + 3D worldLandmarks proportions
+  if (reusedMask && reusedMaskW > 16 && reusedMaskH > 16) {
+    const mw = reusedMaskW;
+    const mh = reusedMaskH;
+    const mask = reusedMask;
+    const measureCorridorSpan = (yNorm: number, maxHalfSpanNorm: number): number | undefined => {
+      const y = Math.max(0, Math.min(mh - 1, Math.round(yNorm * mh)));
+      const cx = Math.max(0, Math.min(mw - 1, Math.round(torsoCenterXNorm * mw)));
+      const maxHalfPx = Math.max(2, Math.round(maxHalfSpanNorm * mw));
+      if (mask[y * mw + cx] === 0) return undefined;
+      let left = cx;
+      while (left > Math.max(0, cx - maxHalfPx) && mask[y * mw + (left - 1)] !== 0) {
+        left -= 1;
+      }
+      let right = cx;
+      while (right < Math.min(mw - 1, cx + maxHalfPx) && mask[y * mw + (right + 1)] !== 0) {
+        right += 1;
+      }
+      const spanPx = right - left + 1;
+      return spanPx >= 4 ? spanPx / mw : undefined;
+    };
+    const chestY = shoulderYNorm + (hipYNorm - shoulderYNorm) * 0.28;
+    const waistY = shoulderYNorm + (hipYNorm - shoulderYNorm) * 0.72;
+    chestMaskWidthFrac = measureCorridorSpan(chestY, shoulderSpanXNorm * 0.66);
+    waistMaskWidthFrac = measureCorridorSpan(waistY, shoulderSpanXNorm * 0.58);
   }
-
-  const depthRatios = await estimateTorsoDepthRatios(
-    finalUrl,
-    shoulderYNorm,
-    hipYNorm,
-    torsoCenterXNorm,
-    shoulderSpanXNorm
-  );
 
   const body = extractBodyMeasurements({
     heightCm,
@@ -621,7 +621,6 @@ export async function prepareStandingPhotoInBrowser(
     imageHeight: finalImg.height,
     chestMaskWidthFrac,
     waistMaskWidthFrac,
-    depthRatios: depthRatios ?? undefined,
   });
 
   return {
@@ -635,7 +634,7 @@ export async function prepareStandingPhotoInBrowser(
     validation,
     body,
     usedLiveMediaPipe,
-    usedDepthAnything: Boolean(depthRatios),
+    usedDepthAnything: false,
     preprocessingSummary: {
       cropped: cropApplied,
       backgroundRemoved,

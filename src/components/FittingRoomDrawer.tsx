@@ -667,27 +667,71 @@ export default function FittingRoomDrawer({
           : undefined,
       };
 
-      let startRes: Response;
-      if (customSandbox?.imageFile) {
-        const form = new FormData();
-        form.append("customGarmentFile", customSandbox.imageFile);
-        form.append("payload", JSON.stringify(payloadMeta));
-        startRes = await fetch("/api/tryon", { method: "POST", body: form });
-      } else {
-        startRes = await fetch("/api/tryon", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payloadMeta),
-        });
-      }
-
-      const startData = (await startRes.json()) as {
-        job?: TryOnJobRecord;
-        fitReport?: FitReport | null;
-        guestQuota?: GuestQuotaStatus;
-        error?: string;
-        code?: string;
+      const fireStartTryOn = async (overrideId?: string, overrideHash?: string) => {
+        const bodyPayload = {
+          ...payloadMeta,
+          personImageId: overrideId ?? payloadMeta.personImageId,
+          personHash: overrideHash ?? payloadMeta.personHash,
+        };
+        let res: Response;
+        if (customSandbox?.imageFile) {
+          const form = new FormData();
+          form.append("customGarmentFile", customSandbox.imageFile);
+          form.append("payload", JSON.stringify(bodyPayload));
+          res = await fetch("/api/tryon", { method: "POST", body: form });
+        } else {
+          res = await fetch("/api/tryon", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(bodyPayload),
+          });
+        }
+        const json = (await res.json()) as {
+          job?: TryOnJobRecord;
+          fitReport?: FitReport | null;
+          guestQuota?: GuestQuotaStatus;
+          error?: string;
+          code?: string;
+        };
+        return { res, json };
       };
+
+      let { res: startRes, json: startData } = await fireStartTryOn();
+
+      if (
+        !startRes.ok &&
+        (startData.code === "INVALID_IMAGE_ID" || startData.code === "STALE_PERSON_ID") &&
+        (pendingPreparedFile || activePreview)
+      ) {
+        let freshFile = pendingPreparedFile;
+        if (!freshFile && activePreview) {
+          const blobRes = await fetch(activePreview);
+          const blob = await blobRes.blob();
+          freshFile = new File([blob], "shopper-standing.jpg", {
+            type: blob.type === "image/png" ? "image/png" : "image/jpeg",
+          });
+        }
+        if (freshFile) {
+          const reForm = new FormData();
+          reForm.append("photo", freshFile);
+          reForm.append("consent", "true");
+          reForm.append("forceFresh", "true");
+          if (activeValidation) reForm.append("poseValidation", JSON.stringify(activeValidation));
+          const upRes = await fetch("/api/upload", { method: "POST", body: reForm });
+          const upJson = (await upRes.json()) as {
+            personImageId?: string;
+            personHash?: string;
+          };
+          if (upRes.ok && upJson.personImageId) {
+            setPersonImageId(upJson.personImageId);
+            if (upJson.personHash) setPersonHash(upJson.personHash);
+            ({ res: startRes, json: startData } = await fireStartTryOn(
+              upJson.personImageId,
+              upJson.personHash
+            ));
+          }
+        }
+      }
 
       if (startData.guestQuota) {
         onGuestQuotaUpdated?.(startData.guestQuota);

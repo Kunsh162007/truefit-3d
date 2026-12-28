@@ -15,6 +15,7 @@ import {
   loadStoredCompare,
   loadStoredOutfitSlots,
   loadStoredTheme,
+  purgeStaleShopStorage,
   saveStoredCart,
   saveStoredCompare,
   saveStoredOutfitSlots,
@@ -83,6 +84,7 @@ export default function ProductWindowClient({
   const [storageReady, setStorageReady] = useState(false);
 
   useEffect(() => {
+    purgeStaleShopStorage();
     setFitPass(loadSavedFitPass());
     setCartItems(loadStoredCart());
     setCompareItems(loadStoredCompare());

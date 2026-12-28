@@ -35,52 +35,19 @@ function hydrateOnce(): void {
   if (hydratedFromStorage || typeof window === "undefined") return;
   hydratedFromStorage = true;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw) as StoredTryOnHistoryItem[];
-    if (!Array.isArray(parsed)) return;
-    const now = Date.now();
-    for (const item of parsed) {
-      if (!item?.key || !item.displayUrl) continue;
-      if (now - (item.cachedAtMs ?? 0) > MAX_AGE_MS) continue;
-      CLIENT_RAM_CACHE.set(item.key, {
-        job: item.job,
-        fitReport: item.fitReport,
-        displayUrl: item.displayUrl,
-        cachedAtMs: item.cachedAtMs,
-        productId: item.productId,
-        displayTitle: item.displayTitle,
-        colorName: item.colorName,
-        size: item.size,
-      });
-    }
+    // Purge legacy heavy localStorage try-on cache so reloads stay fast & clean
+    window.localStorage.removeItem(STORAGE_KEY);
   } catch {
-    // Ignore storage read errors
+    // Ignore storage errors
   }
 }
 
 function persistCache(): void {
-  if (typeof window === "undefined") return;
-  const now = Date.now();
-  const entries: StoredTryOnHistoryItem[] = Array.from(CLIENT_RAM_CACHE.entries())
-    .map(([key, val]) => ({ key, ...val }))
-    .filter((item) => now - item.cachedAtMs <= MAX_AGE_MS)
-    .sort((a, b) => b.cachedAtMs - a.cachedAtMs)
-    .slice(0, MAX_PERSISTED_ITEMS);
-
-  // Skip giant base64 data URLs if storage quota is tight; keep lightweight URLs & shrink count gracefully
-  for (let limit = entries.length; limit >= 1; limit -= 1) {
-    try {
-      const subset = entries.slice(0, limit).map((item) => ({
-        ...item,
-        // Drop heavy inline data URLs only if needed — keep /api/media/... & https:// URLs intact
-        displayUrl: item.displayUrl,
-      }));
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(subset));
-      return;
-    } catch {
-      // Try storing fewer recent items if localStorage quota exceeded
-    }
+  // Keep generated try-on previews strictly in fast in-memory RAM during this session
+  // (avoids synchronous localStorage JSON stalls and clears cleanly on reload).
+  if (CLIENT_RAM_CACHE.size > MAX_PERSISTED_ITEMS) {
+    const oldestKey = CLIENT_RAM_CACHE.keys().next().value;
+    if (oldestKey) CLIENT_RAM_CACHE.delete(oldestKey);
   }
 }
 

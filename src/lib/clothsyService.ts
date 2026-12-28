@@ -8,7 +8,7 @@ import {
   friendlyMessage,
 } from "clothsy-ai";
 import { buildCustomGarmentVirtualProduct } from "@/data/standardSizeCharts";
-import { kvGet, kvSet } from "@/lib/cache";
+import { kvDel, kvGet, kvSet } from "@/lib/cache";
 import { getProductById, resolveProductColorVariant } from "@/lib/catalog";
 import { coalesceInFlight } from "@/lib/singleflight";
 import { getServerConfig, isServerlessRuntime } from "@/lib/config";
@@ -74,10 +74,11 @@ function getLiveClothsyClient(): Clothsy {
   } as ConstructorParameters<typeof Clothsy>[0] & { retryDelayMs?: number });
 }
 
-function mapClothsyError(err: unknown): ClothsyServiceError {
+function mapClothsyError(err: unknown, stage?: string): ClothsyServiceError {
   if (err instanceof ClothsyServiceError) return err;
   if (err instanceof RateLimitError) {
     console.warn("[Clothsy API] rate limited", {
+      stage,
       status: err.status,
       code: err.code,
       retryAfter: err.retryAfter,
@@ -86,6 +87,7 @@ function mapClothsyError(err: unknown): ClothsyServiceError {
   }
   if (err instanceof ClothsyError) {
     console.warn("[Clothsy API] upstream error", {
+      stage,
       status: err.status,
       code: err.code,
       message: err.message,
@@ -103,7 +105,12 @@ function mapClothsyError(err: unknown): ClothsyServiceError {
         "Clothsy AI's virtual try-on servers are temporarily busy or waking up (HTTP 503 — 0 credits were charged). Please tap Retry Try-On in a few seconds."
       );
     }
-    return new ClothsyServiceError(err.status || 500, err.code, friendlyMessage(err));
+    const baseFriendly = friendlyMessage(err);
+    const diagnosticSuffix =
+      err.code === "INVALID_IMAGE_ID" || err.code === "IMAGE_DOWNLOAD_FAILED"
+        ? ` (${err.code}${stage ? ` at ${stage}` : ""})`
+        : "";
+    return new ClothsyServiceError(err.status || 500, err.code, `${baseFriendly}${diagnosticSuffix}`);
   }
   const msg = err instanceof Error ? err.message : "Unexpected try-on error.";
   return new ClothsyServiceError(500, "INTERNAL_ERROR", msg);
@@ -126,6 +133,7 @@ export async function uploadShopperStandingPhoto(params: {
   filename?: string;
   consent: boolean;
   poseValidation?: PhotoValidationResult;
+  forceFresh?: boolean;
 }): Promise<{
   personImageId: string;
   personHash: string;
@@ -167,14 +175,21 @@ export async function uploadShopperStandingPhoto(params: {
   const cacheKey = `clothsy:person-id:${personHash}`;
   const { mockMode } = getServerConfig();
 
-  return coalesceInFlight(`upload:${personHash}`, async () => {
-    const existing = await kvGet<{
-      personImageId: string;
-      expiresAt: string;
-      mockMode: boolean;
-    }>(cacheKey);
+  return coalesceInFlight(`upload:${personHash}:${params.forceFresh ? "fresh" : "cached"}`, async () => {
+    const existing = params.forceFresh
+      ? null
+      : await kvGet<{
+          personImageId: string;
+          expiresAt: string;
+          mockMode: boolean;
+        }>(cacheKey);
 
-    if (existing && existing.mockMode === mockMode) {
+    if (
+      existing &&
+      existing.mockMode === mockMode &&
+      existing.expiresAt &&
+      new Date(existing.expiresAt).getTime() > Date.now() + 5 * 60_000
+    ) {
       return {
         personImageId: existing.personImageId,
         personHash,
@@ -199,10 +214,13 @@ export async function uploadShopperStandingPhoto(params: {
 
     try {
       const client = getLiveClothsyClient();
-      const uploaded = await client.images.upload(params.bytes, {
-        filename: params.filename ?? (mime === "image/png" ? "shopper.png" : "shopper.jpg"),
-        contentType: mime,
-      });
+      const uploaded = await client.images.upload(
+        new Uint8Array(params.bytes.buffer, params.bytes.byteOffset, params.bytes.byteLength),
+        {
+          filename: params.filename ?? (mime === "image/png" ? "shopper.png" : "shopper.jpg"),
+          contentType: mime,
+        }
+      );
       await kvSet(
         cacheKey,
         { personImageId: uploaded.id, expiresAt: uploaded.expiresAt, mockMode: false },
@@ -216,7 +234,7 @@ export async function uploadShopperStandingPhoto(params: {
         mockMode: false,
       };
     } catch (err) {
-      throw mapClothsyError(err);
+      throw mapClothsyError(err, "person_upload");
     }
   });
 }
@@ -317,13 +335,20 @@ async function resolveGarmentForClothsy(
 
     if (garmentBytes && garmentBytes.length > 0) {
       const mime = detectImageMimeType(garmentBytes) ?? "image/jpeg";
-      const client = getLiveClothsyClient();
-      const uploaded = await client.images.upload(garmentBytes, {
-        filename: path.basename(cleanRelPath),
-        contentType: mime,
-      });
-      await kvSet(uploadCacheKey, uploaded.id, IMAGE_ID_TTL_SEC);
-      return { garmentRef: { imageId: uploaded.id }, garmentHash };
+      try {
+        const client = getLiveClothsyClient();
+        const uploaded = await client.images.upload(
+          new Uint8Array(garmentBytes.buffer, garmentBytes.byteOffset, garmentBytes.byteLength),
+          {
+            filename: path.basename(cleanRelPath),
+            contentType: mime,
+          }
+        );
+        await kvSet(uploadCacheKey, uploaded.id, IMAGE_ID_TTL_SEC);
+        return { garmentRef: { imageId: uploaded.id }, garmentHash };
+      } catch (err) {
+        throw mapClothsyError(err, "garment_upload");
+      }
     }
 
     if (effectiveAppUrl.startsWith("https://")) {
@@ -588,12 +613,12 @@ export async function createTryOnJob(input: CreateTryOnInput): Promise<CreateTry
   }
 
   const { mockMode } = getServerConfig();
+  const chainedPerson = await resolveChainedPersonSource(input);
   const resolvedGarment = await resolveGarmentForClothsy(
     product,
     input.customGarment?.imageBytes,
     input.requestOrigin
   );
-  const chainedPerson = await resolveChainedPersonSource(input);
   const personKeyPart = chainedPerson.personKeyPart;
   const cacheKey = createHash("sha256")
     .update(
@@ -705,7 +730,13 @@ export async function createTryOnJob(input: CreateTryOnInput): Promise<CreateTry
     await kvSet(`tryon:job:${created.id}`, job, JOB_TTL_SEC);
     return { job, fitReport };
   } catch (err) {
-    throw mapClothsyError(err);
+    if (err instanceof ClothsyError && err.code === "INVALID_IMAGE_ID") {
+      await kvDel(`clothsy:garment-id:${resolvedGarment.garmentHash}`);
+      if (input.personHash) {
+        await kvDel(`clothsy:person-id:${input.personHash}`);
+      }
+    }
+    throw mapClothsyError(err, "tryon_create");
   }
 }
 
@@ -746,6 +777,37 @@ export async function getTryOnJobStatus(jobId: string): Promise<TryOnJobRecord |
           createdAt: now,
           updatedAt: now,
         };
+      }
+
+      // Stateless serverless fallback (AWS Amplify Lambda instance B polling a live Clothsy job started on instance A)
+      const { mockMode } = getServerConfig();
+      if (!mockMode && !jobId.startsWith("cache_") && !jobId.startsWith("oos_")) {
+        try {
+          const client = getLiveClothsyClient();
+          const remote = await client.tryons.retrieve(jobId);
+          const now = new Date().toISOString();
+          return {
+            id: jobId,
+            clothsyId: jobId,
+            status: remote.status === "success" ? "success" : remote.status === "failed" ? "failed" : "pending",
+            cached: false,
+            mockMode: false,
+            productId: "live-stateless",
+            chosenSize: "M",
+            fitPreference: "regular",
+            resultUrl: remote.status === "success" ? remote.resultUrl ?? null : null,
+            clothsyResultUrl: remote.status === "success" ? remote.resultUrl ?? undefined : undefined,
+            message: remote.status === "failed" ? remote.message ?? "Try-on failed." : undefined,
+            aiLabel: {
+              notice: "AI-generated virtual try-on preview (Clothsy AI)",
+              iptcDigitalSourceType: "compositeWithTrainedAlgorithmicMedia",
+            },
+            createdAt: now,
+            updatedAt: now,
+          };
+        } catch (err) {
+          throw mapClothsyError(err, "tryon_poll");
+        }
       }
       return null;
     }
@@ -855,7 +917,7 @@ export async function getTryOnJobStatus(jobId: string): Promise<TryOnJobRecord |
     void warmUp3DWorker();
     return completed;
   } catch (err) {
-    throw mapClothsyError(err);
+    throw mapClothsyError(err, "tryon_poll");
   }
   });
 }
@@ -945,6 +1007,6 @@ export async function getAccountCredits(): Promise<{
       liveCreditsRemaining: credits,
     };
   } catch (err) {
-    throw mapClothsyError(err);
+    throw mapClothsyError(err, "account_credits");
   }
 }

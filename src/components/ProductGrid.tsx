@@ -2,7 +2,6 @@
 
 import React, { useRef, useState } from "react";
 import { Check, Layers, Sparkles } from "lucide-react";
-import { prewarmVisionModels } from "@/lib/clientVision";
 import { ProductItem, SIZE_ORDER } from "@/types/truefit";
 
 const LONG_PRESS_MS = 450;
@@ -178,6 +177,8 @@ export default function ProductGrid({
                 <img
                   src={activeImageUrl}
                   alt={`${product.displayTitle} - ${activeSwatch?.name ?? ""}`}
+                  loading="lazy"
+                  decoding="async"
                   draggable={false}
                   style={{
                     width: "100%",
@@ -335,7 +336,6 @@ export default function ProductGrid({
                     type="button"
                     className="tf-primary-indigo-btn"
                     style={{ padding: "9px 12px", fontSize: "0.82rem", borderRadius: 10 }}
-                    onMouseEnter={() => prewarmVisionModels()}
                     onClick={() => onOpenFittingRoom(product, colorIdx)}
                   >
                     <Sparkles size={14} />

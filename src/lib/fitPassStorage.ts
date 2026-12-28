@@ -34,29 +34,24 @@ export function needsFreshPersonUpload(
 export function loadSavedFitPass(): SavedFitPass | null {
   if (typeof window === "undefined") return null;
   try {
+    // Always purge old persisted standing photos / stale Clothsy personImageIds across reloads
     window.localStorage.removeItem(LEGACY_STORAGE_KEY);
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as SavedFitPass;
-    if (!parsed.expiresAt || new Date(parsed.expiresAt).getTime() <= Date.now()) {
-      window.localStorage.removeItem(STORAGE_KEY);
-      return null;
-    }
-    if (parsed.personImageId?.startsWith("img_mock_")) {
-      parsed.personImageId = "";
-    }
-    return parsed;
+    window.localStorage.removeItem(STORAGE_KEY);
   } catch {
-    return null;
+    // Ignore storage errors
   }
+  return null;
 }
 
-export function saveFitPass(pass: SavedFitPass): void {
+export function saveFitPass(_pass: SavedFitPass): void {
+  // Keep standing photo strictly in active page memory (never persisted to localStorage)
+  // so reloads start fresh with zero base64 storage lag and zero stale personImageIds.
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(pass));
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+    window.localStorage.removeItem(STORAGE_KEY);
   } catch {
-    // Handle Safari private / full quota cleanly without crashing upload flow
+    // Ignore storage errors
   }
 }
 

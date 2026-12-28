@@ -338,8 +338,12 @@ export default function OutfitBuilderModal({
       let activePersonHash = fitPass.personHash;
       let activeExpires = fitPass.expiresAt;
 
-      if (needsFreshPersonUpload(activePersonId, activeExpires)) {
-        setProgressMsg("Uploading preprocessed standing photo to Clothsy AI…");
+      const uploadFreshPerson = async (forceFresh = false) => {
+        setProgressMsg(
+          forceFresh
+            ? "Refreshing standing photo with Clothsy AI…"
+            : "Uploading preprocessed standing photo to Clothsy AI…"
+        );
         let fileToUpload = pendingPreparedFile;
         if (!fileToUpload) {
           const blobRes = await fetch(fitPass.previewDataUrl);
@@ -352,6 +356,7 @@ export default function OutfitBuilderModal({
         form.append("photo", fileToUpload);
         form.append("consent", "true");
         form.append("poseValidation", JSON.stringify(fitPass.validation));
+        if (forceFresh) form.append("forceFresh", "true");
 
         const upRes = await fetch("/api/upload", { method: "POST", body: form });
         const upJson = (await upRes.json()) as {
@@ -379,6 +384,10 @@ export default function OutfitBuilderModal({
         };
         saveFitPass(uploadedPass);
         onFitPassUpdated(uploadedPass);
+      };
+
+      if (needsFreshPersonUpload(activePersonId, activeExpires)) {
+        await uploadFreshPerson(false);
       }
 
       for (let i = 0; i < activeOrder.length; i += 1) {
@@ -392,32 +401,44 @@ export default function OutfitBuilderModal({
           `Layer ${i + 1}/${activeOrder.length}: Fitting ${info.product.displayTitle} (${swatch?.name ?? "Default"}, Size ${info.chosenSize})…`
         );
 
-        const res = await fetch("/api/tryon", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            consent: true,
-            personImageId: activePersonId,
-            personHash: activePersonHash,
-            productId: info.product.id,
-            colorVariant: swatch?.name,
-            fitPreference,
-            requestedSize: info.chosenSize,
-            body: activeBody,
-            poseValidation: fitPass.validation,
-            previousTryOnId: prevJob?.id,
-            previousClothsyResultUrl: prevJob?.clothsyResultUrl,
-            isLayeredOuterwear,
-          }),
-        });
-
-        const data = (await res.json()) as {
-          job?: TryOnJobRecord;
-          fitReport?: FitReport | null;
-          guestQuota?: GuestQuotaStatus;
-          error?: string;
-          code?: string;
+        const startLayerRequest = async () => {
+          const res = await fetch("/api/tryon", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              consent: true,
+              personImageId: activePersonId,
+              personHash: activePersonHash,
+              productId: info.product.id,
+              colorVariant: swatch?.name,
+              fitPreference,
+              requestedSize: info.chosenSize,
+              body: activeBody,
+              poseValidation: fitPass.validation,
+              previousTryOnId: prevJob?.id,
+              previousClothsyResultUrl: prevJob?.clothsyResultUrl,
+              isLayeredOuterwear,
+            }),
+          });
+          const data = (await res.json()) as {
+            job?: TryOnJobRecord;
+            fitReport?: FitReport | null;
+            guestQuota?: GuestQuotaStatus;
+            error?: string;
+            code?: string;
+          };
+          return { res, data };
         };
+
+        let { res, data } = await startLayerRequest();
+        if (
+          !res.ok &&
+          !prevJob &&
+          (data.code === "INVALID_IMAGE_ID" || data.code === "STALE_PERSON_ID")
+        ) {
+          await uploadFreshPerson(true);
+          ({ res, data } = await startLayerRequest());
+        }
 
         if (data.guestQuota) {
           onGuestQuotaUpdated?.(data.guestQuota);
@@ -758,6 +779,29 @@ export default function OutfitBuilderModal({
                   {pref}
                 </button>
               ))}
+              <label
+                style={{
+                  border: "1px solid var(--emerald-border)",
+                  background: "var(--surface)",
+                  color: "var(--ink)",
+                  borderRadius: 999,
+                  padding: "3px 10px",
+                  fontSize: "0.72rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                {processingPhoto ? "Processing…" : "Change Photo"}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  hidden
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleStandingPhotoPicked(f);
+                  }}
+                />
+              </label>
             </div>
           </div>
         )}
@@ -943,6 +987,8 @@ export default function OutfitBuilderModal({
                             <img
                               src={sw?.imageUrl ?? p.imageUrl}
                               alt={p.displayTitle}
+                              loading="lazy"
+                              decoding="async"
                               style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
                             />
                             {isPicked && (
