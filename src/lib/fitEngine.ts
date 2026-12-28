@@ -490,12 +490,12 @@ export function evaluateProductFit(params: {
   };
 }
 
-/** Formats a descriptive <=120 char hint for Clothsy AI (directly boosts garment region & color accuracy). */
+/** Formats a clean garment-label title (<=120 chars) matching Clothsy AI docs (e.g. "Jet Black Crewneck T-Shirt"). */
 export function buildClothsyPromptTitle(
   product: ProductItem,
   fitPreference: FitPreference,
-  chosenSize: SizeCode,
-  isLayeredOuterwear?: boolean,
+  _chosenSize: SizeCode,
+  _isLayeredOuterwear?: boolean,
   colorVariant?: string
 ): string {
   const fitWord = fitPreference === "relaxed" && product.intendedFit !== "oversized" ? "Relaxed " : "";
@@ -506,16 +506,6 @@ export function buildClothsyPromptTitle(
     !product.clothsyTitle.toLowerCase().includes(colorVariant.trim().toLowerCase())
       ? `${colorVariant.trim()} `
       : "";
-  let layerPrefix = "";
-  if (isLayeredOuterwear) {
-    layerPrefix = "Layer open outerwear over inner top: ";
-  } else if (isLowerBodyCategory(product.category)) {
-    layerPrefix = "Replace jeans/pants only: ";
-  } else if (product.category === "jacket" || product.category === "coat") {
-    layerPrefix = "Replace outer jacket/coat only: ";
-  } else {
-    layerPrefix = "Replace upper shirt/top only: ";
-  }
-  const raw = `${layerPrefix}${fitWord}${colorWord}${product.clothsyTitle} (Size ${chosenSize})`;
+  const raw = `${fitWord}${colorWord}${product.clothsyTitle}`.replace(/\s+/g, " ").trim();
   return raw.slice(0, 120);
 }
