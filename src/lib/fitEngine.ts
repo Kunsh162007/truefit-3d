@@ -490,7 +490,7 @@ export function evaluateProductFit(params: {
   };
 }
 
-/** Formats a descriptive <=120 char hint for Clothsy AI (directly boosts garment drape accuracy). */
+/** Formats a descriptive <=120 char hint for Clothsy AI (directly boosts garment drape & layering accuracy). */
 export function buildClothsyPromptTitle(
   product: ProductItem,
   fitPreference: FitPreference,
@@ -498,7 +498,19 @@ export function buildClothsyPromptTitle(
   isLayeredOuterwear?: boolean
 ): string {
   const fitWord = fitPreference === "relaxed" && product.intendedFit !== "oversized" ? "Relaxed-fit " : "";
-  const layerPrefix = isLayeredOuterwear ? "Open layered outerwear over top - " : "";
+  let layerPrefix = "";
+  if (isLayeredOuterwear) {
+    layerPrefix = "Wear open layered over inner top, keep shirt & pants: ";
+  } else if (isLowerBodyCategory(product.category)) {
+    layerPrefix = "Replace bottoms only, keep upper body & shoes: ";
+  } else if (
+    product.category === "jacket" ||
+    product.category === "coat"
+  ) {
+    layerPrefix = "Layered outerwear draped neatly over torso: ";
+  } else {
+    layerPrefix = "Fitted top cleanly tucked or draped at waist: ";
+  }
   const raw = `${layerPrefix}${fitWord}${product.clothsyTitle} (Size ${chosenSize})`;
   return raw.slice(0, 120);
 }

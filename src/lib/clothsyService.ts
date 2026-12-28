@@ -242,7 +242,8 @@ export async function uploadShopperStandingPhoto(params: {
 async function resolveGarmentForClothsy(
   product: ProductItem,
   customBytes?: Buffer,
-  requestOrigin?: string
+  requestOrigin?: string,
+  forceFresh = false
 ): Promise<{
   garmentRef: { url: string } | { imageId: string };
   garmentHash: string;
@@ -261,7 +262,7 @@ async function resolveGarmentForClothsy(
       return { garmentRef: { imageId: `img_mock_g_${garmentHash.slice(0, 12)}` }, garmentHash };
     }
     const uploadCacheKey = `clothsy:garment-id:${garmentHash}`;
-    const cachedId = await kvGet<string>(uploadCacheKey);
+    const cachedId = forceFresh ? null : await kvGet<string>(uploadCacheKey);
     if (cachedId) return { garmentRef: { imageId: cachedId }, garmentHash };
 
     const client = getLiveClothsyClient();
@@ -281,7 +282,7 @@ async function resolveGarmentForClothsy(
       return { garmentRef: { imageId: `img_mock_g_${garmentHash.slice(0, 12)}` }, garmentHash };
     }
     const uploadCacheKey = `clothsy:garment-id:${garmentHash}`;
-    const cachedId = await kvGet<string>(uploadCacheKey);
+    const cachedId = forceFresh ? null : await kvGet<string>(uploadCacheKey);
     if (cachedId) return { garmentRef: { imageId: cachedId }, garmentHash };
 
     const client = getLiveClothsyClient();
@@ -308,7 +309,7 @@ async function resolveGarmentForClothsy(
     // Always upload catalog SKU bytes directly to Clothsy (0 credits, 24h cached imageId)
     // so Clothsy never hits IMAGE_DOWNLOAD_FAILED fetching from localhost or AWS Amplify/CloudFront.
     const uploadCacheKey = `clothsy:garment-id:${garmentHash}`;
-    const cachedId = await kvGet<string>(uploadCacheKey);
+    const cachedId = forceFresh ? null : await kvGet<string>(uploadCacheKey);
     if (cachedId) return { garmentRef: { imageId: cachedId }, garmentHash };
 
     let garmentBytes: Buffer | null = null;
@@ -430,10 +431,13 @@ async function resolveChainedPersonSource(input: CreateTryOnInput): Promise<{
       }
       try {
         const client = getLiveClothsyClient();
-        const uploaded = await client.images.upload(stored.bytes, {
-          filename: stored.contentType === "image/png" ? "layered-step.png" : "layered-step.jpg",
-          contentType: stored.contentType === "image/png" ? "image/png" : "image/jpeg",
-        });
+        const uploaded = await client.images.upload(
+          new Uint8Array(stored.bytes.buffer, stored.bytes.byteOffset, stored.bytes.byteLength),
+          {
+            filename: stored.contentType === "image/png" ? "layered-step.png" : "layered-step.jpg",
+            contentType: stored.contentType === "image/png" ? "image/png" : "image/jpeg",
+          }
+        );
         await kvSet(
           cacheKey,
           { personImageId: uploaded.id, expiresAt: uploaded.expiresAt, mockMode: false },
@@ -441,7 +445,7 @@ async function resolveChainedPersonSource(input: CreateTryOnInput): Promise<{
         );
         return { personRef: { imageId: uploaded.id }, personKeyPart };
       } catch (err) {
-        throw mapClothsyError(err);
+        throw mapClothsyError(err, "chain_upload");
       }
     }
   }
@@ -473,10 +477,13 @@ async function resolveChainedPersonSource(input: CreateTryOnInput): Promise<{
                 return { personRef: { imageId: cachedUpload.personImageId }, personKeyPart };
               }
               const client = getLiveClothsyClient();
-              const uploaded = await client.images.upload(stepBytes, {
-                filename: stepMime === "image/png" ? "layered-step.png" : "layered-step.jpg",
-                contentType: stepMime,
-              });
+              const uploaded = await client.images.upload(
+                new Uint8Array(stepBytes.buffer, stepBytes.byteOffset, stepBytes.byteLength),
+                {
+                  filename: stepMime === "image/png" ? "layered-step.png" : "layered-step.jpg",
+                  contentType: stepMime,
+                }
+              );
               await kvSet(
                 cacheKey,
                 { personImageId: uploaded.id, expiresAt: uploaded.expiresAt, mockMode: false },
@@ -699,13 +706,37 @@ export async function createTryOnJob(input: CreateTryOnInput): Promise<CreateTry
 
   try {
     const client = getLiveClothsyClient();
-    const created = await client.tryons.create({
-      person: chainedPerson.personRef,
-      garment: resolvedGarment.garmentRef,
-      title: titleHint,
-      consent: true,
-      idempotencyKey,
-    });
+    let activeGarmentRef = resolvedGarment.garmentRef;
+    let created: Awaited<ReturnType<typeof client.tryons.create>>;
+    try {
+      created = await client.tryons.create({
+        person: chainedPerson.personRef,
+        garment: activeGarmentRef,
+        title: titleHint,
+        consent: true,
+        idempotencyKey,
+      });
+    } catch (firstErr) {
+      if (firstErr instanceof ClothsyError && firstErr.code === "INVALID_IMAGE_ID") {
+        await kvDel(`clothsy:garment-id:${resolvedGarment.garmentHash}`);
+        const freshGarment = await resolveGarmentForClothsy(
+          product,
+          input.customGarment?.imageBytes,
+          input.requestOrigin,
+          true
+        );
+        activeGarmentRef = freshGarment.garmentRef;
+        created = await client.tryons.create({
+          person: chainedPerson.personRef,
+          garment: activeGarmentRef,
+          title: titleHint,
+          consent: true,
+          idempotencyKey: `${idempotencyKey}-r1`.slice(0, 128),
+        });
+      } else {
+        throw firstErr;
+      }
+    }
 
     const job: TryOnJobRecord = {
       id: created.id,

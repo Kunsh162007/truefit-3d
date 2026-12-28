@@ -1173,6 +1173,23 @@ export default function OutfitBuilderModal({
               </div>
             )}
 
+            {Boolean(slots.outer) && !slots.top && (
+              <div
+                style={{
+                  background: "var(--amber-soft)",
+                  border: "1px solid var(--amber-border)",
+                  color: "var(--amber-ink)",
+                  borderRadius: 10,
+                  padding: "7px 10px",
+                  fontSize: "0.74rem",
+                  fontWeight: 600,
+                  lineHeight: 1.4,
+                }}
+              >
+                Tip for cleaner layering: add an <strong>Upper</strong> (tee or shirt) so the outerwear layers cleanly over it instead of keeping your original photo&apos;s shirt underneath.
+              </div>
+            )}
+
             <button
               type="button"
               className="tf-primary-indigo-btn"
