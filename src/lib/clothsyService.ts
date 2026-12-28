@@ -425,8 +425,12 @@ async function resolveChainedPersonSource(input: CreateTryOnInput): Promise<{
     if (stored && stored.bytes.length > 0 && stored.bytes.length <= MAX_UPLOAD_BYTES) {
       const stepHash = createHash("sha256").update(stored.bytes).digest("hex");
       const cacheKey = `clothsy:person-id:${stepHash}`;
-      const cachedUpload = await kvGet<{ personImageId: string }>(cacheKey);
-      if (cachedUpload?.personImageId) {
+      const cachedUpload = await kvGet<{ personImageId: string; expiresAt?: string; mockMode?: boolean }>(cacheKey);
+      if (
+        cachedUpload?.personImageId &&
+        cachedUpload.mockMode === false &&
+        (!cachedUpload.expiresAt || new Date(cachedUpload.expiresAt).getTime() > Date.now() + 5 * 60_000)
+      ) {
         return { personRef: { imageId: cachedUpload.personImageId }, personKeyPart };
       }
       try {
@@ -472,8 +476,12 @@ async function resolveChainedPersonSource(input: CreateTryOnInput): Promise<{
             if (stepMime && stepBytes.length > 0 && stepBytes.length <= MAX_UPLOAD_BYTES) {
               const stepHash = createHash("sha256").update(stepBytes).digest("hex");
               const cacheKey = `clothsy:person-id:${stepHash}`;
-              const cachedUpload = await kvGet<{ personImageId: string }>(cacheKey);
-              if (cachedUpload?.personImageId) {
+              const cachedUpload = await kvGet<{ personImageId: string; expiresAt?: string; mockMode?: boolean }>(cacheKey);
+              if (
+                cachedUpload?.personImageId &&
+                cachedUpload.mockMode === false &&
+                (!cachedUpload.expiresAt || new Date(cachedUpload.expiresAt).getTime() > Date.now() + 5 * 60_000)
+              ) {
                 return { personRef: { imageId: cachedUpload.personImageId }, personKeyPart };
               }
               const client = getLiveClothsyClient();

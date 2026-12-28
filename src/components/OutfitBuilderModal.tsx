@@ -489,10 +489,11 @@ export default function OutfitBuilderModal({
         prevJob = job;
         const shortCat =
           slot === "bottom" ? "Bottoms" : slot === "top" ? "Top" : "Coat";
+        const stageUrl = job.resultUrl || runningCompositeUrl;
         nextStages.push({
           key: `${slot}-${job.id}`,
           label: `${i + 1}. + ${shortCat}`,
-          imageUrl: runningCompositeUrl,
+          imageUrl: stageUrl,
         });
         setStages([...nextStages]);
         setActiveStageIdx(nextStages.length - 1);
