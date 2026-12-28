@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  Download,
   Layers,
   RotateCw,
   SlidersHorizontal,
@@ -16,6 +17,11 @@ import BeforeAfterSlider from "@/components/BeforeAfterSlider";
 import ThreeDTurntable from "@/components/ThreeDTurntable";
 import { rescaleBodyMeasurements } from "@/lib/bodyMath";
 import { resolveProductColorVariant } from "@/lib/catalog";
+import {
+  ClientCachedEntry,
+  listSavedTryOnHistory,
+  setClientTryOnCache,
+} from "@/lib/clientTryOnCache";
 import {
   prepareStandingPhotoInBrowser,
   renderPracticeCompositePreview,
@@ -88,23 +94,23 @@ const SLOT_META: Array<{
   {
     slot: "bottom",
     stepNum: 1,
-    title: "1. Bottoms",
-    shortLabel: "Bottom",
-    emptyNote: "Select jeans, trousers, or joggers",
+    title: "1. Lower",
+    shortLabel: "Lower",
+    emptyNote: "Pick jeans, trousers, or joggers",
   },
   {
     slot: "top",
     stepNum: 2,
-    title: "2. Top",
-    shortLabel: "Top",
-    emptyNote: "Select a shirt, tee, or knit",
+    title: "2. Upper",
+    shortLabel: "Upper",
+    emptyNote: "Pick a shirt, tee, or knit",
   },
   {
     slot: "outer",
     stepNum: 3,
     title: "3. Outerwear",
     shortLabel: "Outerwear",
-    emptyNote: "Finish with a coat, blazer, or jacket",
+    emptyNote: "Optional coat, blazer, or jacket",
   },
 ];
 
@@ -141,6 +147,9 @@ export default function OutfitBuilderModal({
   const [progressMsg, setProgressMsg] = useState<string | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
 
+  const [activePickerSlot, setActivePickerSlot] = useState<OutfitLayerSlot>("bottom");
+  const [savedLooks, setSavedLooks] = useState<Array<ClientCachedEntry & { key: string }>>([]);
+
   const [stages, setStages] = useState<StageSnapshot[]>([]);
   const [activeStageIdx, setActiveStageIdx] = useState(0);
   const [stageView, setStageView] = useState<"layered" | "slider" | "3d">("layered");
@@ -165,6 +174,7 @@ export default function OutfitBuilderModal({
   useEffect(() => {
     if (open) {
       void initTelemetry();
+      setSavedLooks(listSavedTryOnHistory(10));
     }
   }, [open]);
 
@@ -466,6 +476,36 @@ export default function OutfitBuilderModal({
         setStages([...nextStages]);
         setActiveStageIdx(nextStages.length - 1);
 
+        // Persist every generated stage in browser history so earlier looks are always remembered
+        if (runningCompositeUrl) {
+          const comboTitle = activeOrder
+            .slice(0, i + 1)
+            .map((s) => layerEvaluations[s]?.product.displayTitle ?? s)
+            .join(" + ");
+          setClientTryOnCache(
+            {
+              personHash: activePersonHash || activePersonId,
+              productId: `outfit:${activeOrder
+                .slice(0, i + 1)
+                .map((s) => layerEvaluations[s]?.product.id ?? s)
+                .join("+")}`,
+              size: info.chosenSize,
+              fitPreference,
+            },
+            {
+              job,
+              fitReport: data.fitReport ?? info.fitReport ?? null,
+              displayUrl: runningCompositeUrl,
+              cachedAtMs: Date.now(),
+              productId: info.product.id,
+              displayTitle: comboTitle,
+              colorName: swatch?.name ?? "Default",
+              size: info.chosenSize,
+            }
+          );
+          setSavedLooks(listSavedTryOnHistory(10));
+        }
+
         if (onSyncTryOnToCloud) {
           onSyncTryOnToCloud({
             id: job.id,
@@ -523,6 +563,31 @@ export default function OutfitBuilderModal({
       });
     } finally {
       setThreeDLoading(false);
+    }
+  }
+
+  async function handleDownloadOutfitPhoto(url: string) {
+    const filename = `truefit-complete-look-${activeOrder.length}pc.jpg`;
+    try {
+      const res = await fetch(url);
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 2_000);
+    } catch {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
     }
   }
 
@@ -697,109 +762,313 @@ export default function OutfitBuilderModal({
           </div>
         )}
 
-        {/* Main Split: Left = 3 Garment Slots, Right = Live Layered Preview Stage */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 18 }}>
-          {/* Left Column: 3 Outfit Slots */}
+        {/* Main Split: Left = Visual Lower/Upper/Outerwear Photo Picker + Selected Strip, Right = Preview Stage */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 18 }}>
+          {/* Left Column: Visual Lower / Upper / Outerwear Catalog Picker */}
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {SLOT_META.map((meta) => {
+            {/* Slot Tabs showing selected thumbnail for each slot */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+              {SLOT_META.map((meta) => {
+                const sel = slots[meta.slot];
+                const chosenProd = sel ? products.find((p) => p.id === sel.productId) : undefined;
+                const chosenSw = chosenProd
+                  ? chosenProd.colors[sel?.colorIdx ?? 0] ?? chosenProd.colors[0]
+                  : undefined;
+                const isActiveTab = activePickerSlot === meta.slot;
+                return (
+                  <button
+                    key={meta.slot}
+                    type="button"
+                    onClick={() => setActivePickerSlot(meta.slot)}
+                    style={{
+                      border: isActiveTab ? "2px solid var(--ink)" : "1px solid var(--border)",
+                      background: isActiveTab ? "var(--surface)" : "var(--surface-elevated)",
+                      borderRadius: 12,
+                      padding: "8px 8px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 7,
+                      textAlign: "left",
+                      minWidth: 0,
+                    }}
+                  >
+                    {chosenProd ? (
+                      <img
+                        src={chosenSw?.imageUrl ?? chosenProd.imageUrl}
+                        alt={chosenProd.displayTitle}
+                        style={{
+                          width: 32,
+                          height: 38,
+                          objectFit: "cover",
+                          borderRadius: 6,
+                          flexShrink: 0,
+                          background: "var(--surface-muted)",
+                        }}
+                      />
+                    ) : (
+                      <span
+                        style={{
+                          width: 32,
+                          height: 38,
+                          borderRadius: 6,
+                          background: "var(--surface-muted)",
+                          color: "var(--muted)",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontSize: "0.75rem",
+                          fontWeight: 800,
+                          flexShrink: 0,
+                        }}
+                      >
+                        {meta.stepNum}
+                      </span>
+                    )}
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontSize: "0.76rem", fontWeight: 800, color: "var(--ink)" }}>
+                        {meta.shortLabel}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: "0.66rem",
+                          color: chosenProd ? "var(--emerald-ink)" : "var(--muted)",
+                          fontWeight: 600,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {chosenProd ? chosenProd.displayTitle : "Tap to pick"}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Visual Photo Grid for the Active Slot (All Uppers / All Lowers / All Outerwear) */}
+            {(() => {
+              const activeMeta = SLOT_META.find((m) => m.slot === activePickerSlot) ?? SLOT_META[0];
               const slotProducts = products.filter(
-                (p) => getOutfitSlotForCategory(p.category) === meta.slot
+                (p) => getOutfitSlotForCategory(p.category) === activePickerSlot
               );
-              const sel = slots[meta.slot];
-              const info = layerEvaluations[meta.slot];
-              const activeProd = info?.product ?? slotProducts.find((p) => p.id === sel?.productId);
-              const activeSwatch = activeProd
-                ? activeProd.colors[sel?.colorIdx ?? 0] ?? activeProd.colors[0]
-                : undefined;
-              const chosenSize = info?.chosenSize ?? "M";
-              const sizeEval = info?.fitReport?.evaluations[chosenSize];
-              const inStock = activeProd ? activeProd.sizes[chosenSize]?.inStock : true;
+              const currentSel = slots[activePickerSlot];
 
               return (
                 <div
-                  key={meta.slot}
                   style={{
                     background: "var(--surface-elevated)",
                     border: "1px solid var(--border)",
                     borderRadius: 14,
-                    padding: 12,
+                    padding: 10,
                     display: "flex",
                     flexDirection: "column",
                     gap: 8,
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                    <strong style={{ fontSize: "0.8rem", color: "var(--ink)" }}>{meta.title}</strong>
-                    {activeProd && (
-                      <span style={{ fontSize: "0.78rem", fontWeight: 800, color: "var(--ink)" }}>
-                        ₹{activeProd.price.toLocaleString("en-IN")}
-                      </span>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <strong style={{ fontSize: "0.8rem", color: "var(--ink)" }}>
+                      Choose {activeMeta.shortLabel} ({slotProducts.length} options)
+                    </strong>
+                    {currentSel && (
+                      <button
+                        type="button"
+                        onClick={() => onUpdateSlot(activePickerSlot, null)}
+                        style={{
+                          border: "1px solid var(--border)",
+                          background: "var(--surface)",
+                          color: "var(--muted)",
+                          borderRadius: 999,
+                          padding: "2px 9px",
+                          fontSize: "0.7rem",
+                          fontWeight: 700,
+                        }}
+                      >
+                        Clear {activeMeta.shortLabel}
+                      </button>
                     )}
                   </div>
 
-                  <select
-                    aria-label={meta.title}
-                    value={sel?.productId ?? ""}
-                    onChange={(e) => {
-                      const nextId = e.target.value;
-                      if (!nextId) {
-                        onUpdateSlot(meta.slot, null);
-                      } else {
-                        onUpdateSlot(meta.slot, {
-                          slot: meta.slot,
-                          productId: nextId,
-                          colorIdx: 0,
-                        });
-                      }
-                    }}
+                  <div
                     style={{
-                      width: "100%",
-                      border: "1px solid var(--border)",
-                      borderRadius: 9,
-                      padding: "7px 10px",
-                      fontSize: "0.8rem",
-                      fontWeight: 600,
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fill, minmax(112px, 1fr))",
+                      gap: 8,
+                      maxHeight: 290,
+                      overflowY: "auto",
+                      paddingRight: 2,
                     }}
                   >
-                    <option value="">— Skip {meta.shortLabel} layer —</option>
-                    {slotProducts.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.displayTitle} (₹{p.price.toLocaleString("en-IN")})
-                      </option>
-                    ))}
-                  </select>
+                    {slotProducts.map((p) => {
+                      const isPicked = currentSel?.productId === p.id;
+                      const pickedColorIdx = isPicked ? currentSel?.colorIdx ?? 0 : 0;
+                      const sw = p.colors[pickedColorIdx] ?? p.colors[0];
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            if (isPicked) {
+                              onUpdateSlot(activePickerSlot, null);
+                            } else {
+                              onUpdateSlot(activePickerSlot, {
+                                slot: activePickerSlot,
+                                productId: p.id,
+                                colorIdx: 0,
+                              });
+                            }
+                          }}
+                          style={{
+                            border: isPicked ? "2px solid var(--ink)" : "1px solid var(--border)",
+                            background: "var(--surface)",
+                            borderRadius: 10,
+                            padding: 5,
+                            textAlign: "left",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 4,
+                            position: "relative",
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: "100%",
+                              aspectRatio: "4 / 4.4",
+                              borderRadius: 7,
+                              overflow: "hidden",
+                              background: "var(--surface-muted)",
+                              position: "relative",
+                            }}
+                          >
+                            <img
+                              src={sw?.imageUrl ?? p.imageUrl}
+                              alt={p.displayTitle}
+                              style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                            />
+                            {isPicked && (
+                              <span
+                                style={{
+                                  position: "absolute",
+                                  top: 5,
+                                  right: 5,
+                                  background: "var(--accent)",
+                                  color: "var(--accent-contrast)",
+                                  borderRadius: 999,
+                                  padding: "2px 6px",
+                                  fontSize: "0.62rem",
+                                  fontWeight: 800,
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 2,
+                                }}
+                              >
+                                <Check size={10} /> Picked
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: "0.7rem",
+                              fontWeight: 700,
+                              color: "var(--ink)",
+                              lineHeight: 1.2,
+                              display: "-webkit-box",
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: "vertical",
+                              overflow: "hidden",
+                            }}
+                          >
+                            {p.displayTitle}
+                          </div>
+                          <div style={{ fontSize: "0.68rem", fontWeight: 800, color: "var(--muted)" }}>
+                            ₹{p.price.toLocaleString("en-IN")}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
-                  {activeProd && sel ? (
-                    <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            {/* Compact Selected Pieces Controls (Color Dots + Size Pills + Fit Score) */}
+            {activeOrder.length > 0 && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {activeOrder.map((slot) => {
+                  const meta = SLOT_META.find((m) => m.slot === slot)!;
+                  const sel = slots[slot];
+                  const info = layerEvaluations[slot];
+                  if (!sel || !info) return null;
+                  const activeProd = info.product;
+                  const activeSwatch = activeProd.colors[sel.colorIdx ?? 0] ?? activeProd.colors[0];
+                  const chosenSize = info.chosenSize;
+                  const sizeEval = info.fitReport?.evaluations[chosenSize];
+                  const inStock = activeProd.sizes[chosenSize]?.inStock ?? true;
+
+                  return (
+                    <div
+                      key={slot}
+                      style={{
+                        background: "var(--surface)",
+                        border: "1px solid var(--border)",
+                        borderRadius: 12,
+                        padding: "8px 10px",
+                        display: "flex",
+                        gap: 10,
+                        alignItems: "center",
+                      }}
+                    >
                       <img
                         src={activeSwatch?.imageUrl ?? activeProd.imageUrl}
                         alt={activeProd.displayTitle}
                         style={{
-                          width: 48,
-                          height: 60,
+                          width: 42,
+                          height: 52,
                           objectFit: "cover",
-                          borderRadius: 8,
+                          borderRadius: 7,
                           background: "var(--surface-muted)",
                           flexShrink: 0,
                         }}
                       />
-                      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-                        {/* Color dots */}
+                      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                          <span
+                            style={{
+                              fontSize: "0.75rem",
+                              fontWeight: 700,
+                              color: "var(--ink)",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {meta.shortLabel}: {activeProd.displayTitle}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${activeProd.displayTitle}`}
+                            onClick={() => onUpdateSlot(slot, null)}
+                            style={{
+                              border: "none",
+                              background: "transparent",
+                              color: "var(--muted)",
+                              display: "inline-flex",
+                            }}
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+
                         <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
                           {activeProd.colors.map((c, cIdx) => (
                             <button
                               key={c.name}
                               type="button"
                               title={c.name}
-                              onClick={() =>
-                                onUpdateSlot(meta.slot, {
-                                  ...sel,
-                                  colorIdx: cIdx,
-                                })
-                              }
+                              onClick={() => onUpdateSlot(slot, { ...sel, colorIdx: cIdx })}
                               style={{
-                                width: 16,
-                                height: 16,
+                                width: 15,
+                                height: 15,
                                 borderRadius: 999,
                                 background: c.hex,
                                 border:
@@ -809,53 +1078,37 @@ export default function OutfitBuilderModal({
                               }}
                             />
                           ))}
-                          <span style={{ fontSize: "0.7rem", color: "var(--muted)", fontWeight: 600 }}>
-                            {activeSwatch?.name}
-                          </span>
-                        </div>
-
-                        {/* Size pills + Fit / Stock status */}
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, flexWrap: "wrap" }}>
-                          <div style={{ display: "flex", gap: 4 }}>
-                            {SIZE_ORDER.map((sz) => {
-                              const szInStock = activeProd.sizes[sz].inStock;
-                              return (
-                                <button
-                                  key={sz}
-                                  type="button"
-                                  onClick={() =>
-                                    onUpdateSlot(meta.slot, {
-                                      ...sel,
-                                      size: sz,
-                                    })
-                                  }
-                                  style={{
-                                    padding: "2px 7px",
-                                    borderRadius: 999,
-                                    fontSize: "0.68rem",
-                                    fontWeight: 700,
-                                    border:
-                                      chosenSize === sz
-                                        ? "1.5px solid var(--accent)"
-                                        : "1px solid var(--border)",
-                                    background: chosenSize === sz ? "var(--accent)" : "var(--surface)",
-                                    color:
-                                      chosenSize === sz
-                                        ? "var(--accent-contrast)"
-                                        : szInStock
-                                        ? "var(--ink)"
-                                        : "var(--muted)",
-                                  }}
-                                >
-                                  {sz}
-                                </button>
-                              );
-                            })}
+                          <div style={{ display: "flex", gap: 4, marginLeft: "auto" }}>
+                            {SIZE_ORDER.map((sz) => (
+                              <button
+                                key={sz}
+                                type="button"
+                                onClick={() => onUpdateSlot(slot, { ...sel, size: sz })}
+                                style={{
+                                  padding: "2px 6px",
+                                  borderRadius: 999,
+                                  fontSize: "0.66rem",
+                                  fontWeight: 700,
+                                  border:
+                                    chosenSize === sz
+                                      ? "1.5px solid var(--accent)"
+                                      : "1px solid var(--border)",
+                                  background: chosenSize === sz ? "var(--accent)" : "var(--surface)",
+                                  color:
+                                    chosenSize === sz
+                                      ? "var(--accent-contrast)"
+                                      : activeProd.sizes[sz].inStock
+                                      ? "var(--ink)"
+                                      : "var(--muted)",
+                                }}
+                              >
+                                {sz}
+                              </button>
+                            ))}
                           </div>
-
                           <span
                             style={{
-                              fontSize: "0.7rem",
+                              fontSize: "0.68rem",
                               fontWeight: 700,
                               color: !inStock ? "var(--rose-ink)" : "var(--emerald-ink)",
                             }}
@@ -869,12 +1122,10 @@ export default function OutfitBuilderModal({
                         </div>
                       </div>
                     </div>
-                  ) : (
-                    <div style={{ fontSize: "0.74rem", color: "var(--muted)" }}>{meta.emptyNote}</div>
-                  )}
-                </div>
-              );
-            })}
+                  );
+                })}
+              </div>
+            )}
 
             <button
               type="button"
@@ -945,7 +1196,6 @@ export default function OutfitBuilderModal({
                     alt={shownStage.label}
                     className="tf-stage-img"
                   />
-                  <span className="tf-stage-pill">{shownStage.label}</span>
                 </div>
               ) : fitPass ? (
                 <div className="tf-stage-frame">
@@ -954,7 +1204,6 @@ export default function OutfitBuilderModal({
                     alt="Standing photo ready for layering"
                     className="tf-stage-img"
                   />
-                  <span className="tf-stage-pill">Ready to Layer Outfit</span>
                 </div>
               ) : (
                 <div style={{ textAlign: "center", color: "var(--muted)", padding: 24, fontSize: "0.84rem" }}>
@@ -990,6 +1239,15 @@ export default function OutfitBuilderModal({
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button
                       type="button"
+                      className="tf-action-chip"
+                      onClick={() => void handleDownloadOutfitPhoto(shownStage?.imageUrl ?? finalStage.imageUrl)}
+                    >
+                      <Download size={14} />
+                      Download Photo
+                    </button>
+
+                    <button
+                      type="button"
                       className={`tf-action-chip ${stageView === "slider" ? "emerald" : ""}`}
                       onClick={() =>
                         setStageView((prev) => (prev === "slider" ? "layered" : "slider"))
@@ -1009,6 +1267,65 @@ export default function OutfitBuilderModal({
                     </button>
                   </div>
                 )}
+              </div>
+            )}
+
+            {savedLooks.length > 0 && (
+              <div
+                style={{
+                  background: "var(--surface-elevated)",
+                  border: "1px solid var(--border)",
+                  borderRadius: 12,
+                  padding: "8px 10px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                }}
+              >
+                <strong style={{ fontSize: "0.74rem", color: "var(--ink)" }}>
+                  Recent Generated Photos ({savedLooks.length})
+                </strong>
+                <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 2 }}>
+                  {savedLooks.map((entry) => (
+                    <button
+                      key={entry.key}
+                      type="button"
+                      onClick={() => {
+                        setStageView("layered");
+                        setStages([
+                          {
+                            key: entry.key,
+                            label: entry.displayTitle ?? "Saved Look",
+                            imageUrl: entry.displayUrl,
+                          },
+                        ]);
+                        setActiveStageIdx(0);
+                      }}
+                      title={`View ${entry.displayTitle ?? "Saved Look"}`}
+                      style={{
+                        flexShrink: 0,
+                        width: 64,
+                        border: "1px solid var(--border)",
+                        borderRadius: 8,
+                        background: "var(--surface)",
+                        padding: 3,
+                        textAlign: "left",
+                      }}
+                    >
+                      <img
+                        src={entry.displayUrl}
+                        alt={entry.displayTitle ?? "Saved look"}
+                        style={{
+                          width: "100%",
+                          height: 68,
+                          objectFit: "cover",
+                          borderRadius: 5,
+                          display: "block",
+                        }}
+                      />
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 

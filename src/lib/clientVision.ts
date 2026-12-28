@@ -100,11 +100,14 @@ async function getSingletonDepthEstimator(): Promise<DepthEstimatorCallable> {
 /**
  * Estimates torso front-to-back ellipsoid depth ratios using Depth-Anything-V2-Small
  * in the browser, bounded by a 4.5s timeout so uploads never hang.
+ * Samples relative to torsoCenterX & shoulderSpanX so wide landscape photos stay 100% invariant.
  */
 export async function estimateTorsoDepthRatios(
   imageDataUrl: string,
   shoulderYNorm: number,
-  hipYNorm: number
+  hipYNorm: number,
+  torsoCenterXNorm = 0.5,
+  shoulderSpanXNorm = 0.24
 ): Promise<{ chestDepthRatio: number; waistDepthRatio: number } | null> {
   if (typeof window === "undefined") return null;
   try {
@@ -120,11 +123,12 @@ export async function estimateTorsoDepthRatios(
       const h = depthMap.height;
       const ch = depthMap.channels ?? 1;
       const clampY = (norm: number) => Math.max(0, Math.min(h - 1, Math.round(norm * h)));
+      const clampX = (norm: number) => Math.max(0, Math.min(1, norm));
 
       const sampleDepth = (yNorm: number, xStartNorm: number, xEndNorm: number): number => {
         const y = clampY(yNorm);
-        const xs = Math.max(0, Math.floor(xStartNorm * w));
-        const xe = Math.min(w - 1, Math.ceil(xEndNorm * w));
+        const xs = Math.max(0, Math.floor(clampX(xStartNorm) * w));
+        const xe = Math.min(w - 1, Math.ceil(clampX(xEndNorm) * w));
         let sum = 0;
         let count = 0;
         for (let x = xs; x <= xe; x += 1) {
@@ -134,16 +138,30 @@ export async function estimateTorsoDepthRatios(
         return count > 0 ? sum / count : 0;
       };
 
+      const cx = clampX(torsoCenterXNorm);
+      const span = Math.max(0.06, Math.min(0.6, shoulderSpanXNorm));
       const chestY = shoulderYNorm + (hipYNorm - shoulderYNorm) * 0.3;
       const waistY = shoulderYNorm + (hipYNorm - shoulderYNorm) * 0.72;
 
-      const chestCenter = sampleDepth(chestY, 0.42, 0.58);
-      const chestSides = (sampleDepth(chestY, 0.28, 0.36) + sampleDepth(chestY, 0.64, 0.72)) / 2;
-      const chestBg = (sampleDepth(chestY, 0.05, 0.14) + sampleDepth(chestY, 0.86, 0.95)) / 2;
+      const chestCenter = sampleDepth(chestY, cx - span * 0.22, cx + span * 0.22);
+      const chestSides =
+        (sampleDepth(chestY, cx - span * 0.52, cx - span * 0.3) +
+          sampleDepth(chestY, cx + span * 0.3, cx + span * 0.52)) /
+        2;
+      const chestBg =
+        (sampleDepth(chestY, cx - span * 1.65, cx - span * 1.15) +
+          sampleDepth(chestY, cx + span * 1.15, cx + span * 1.65)) /
+        2;
 
-      const waistCenter = sampleDepth(waistY, 0.43, 0.57);
-      const waistSides = (sampleDepth(waistY, 0.3, 0.37) + sampleDepth(waistY, 0.63, 0.7)) / 2;
-      const waistBg = (sampleDepth(waistY, 0.05, 0.14) + sampleDepth(waistY, 0.86, 0.95)) / 2;
+      const waistCenter = sampleDepth(waistY, cx - span * 0.2, cx + span * 0.2);
+      const waistSides =
+        (sampleDepth(waistY, cx - span * 0.48, cx - span * 0.26) +
+          sampleDepth(waistY, cx + span * 0.26, cx + span * 0.48)) /
+        2;
+      const waistBg =
+        (sampleDepth(waistY, cx - span * 1.65, cx - span * 1.15) +
+          sampleDepth(waistY, cx + span * 1.15, cx + span * 1.65)) /
+        2;
 
       const clampRatio = (val: number, min: number, max: number) =>
         Math.max(min, Math.min(max, Number(val.toFixed(3))));
@@ -230,8 +248,12 @@ function sampleLightingStats(img: HTMLImageElement): {
 
 function buildFallbackLandmarks(width: number, height: number): PoseLandmark[] {
   const aspect = height / Math.max(width, 1);
-  // Square/landscape close-up (< 1.15 ratio) triggers Selfie Blocker when CDN WASM is unreachable offline
-  const isCloseSelfie = aspect < 1.15;
+  // Keep wide landscape standing photos allowed in offline fallback; scale X span by width/height so
+  // physical shoulder width stays invariant regardless of photo width.
+  const isCloseSelfie = height < 520;
+  const invAspect = Math.min(1, height / Math.max(width, 1));
+  const halfShoulder = 0.11 * invAspect;
+  const halfHip = 0.07 * invAspect;
   const arr: PoseLandmark[] = Array.from({ length: 33 }, () => ({
     x: 0.5,
     y: 0.5,
@@ -239,24 +261,24 @@ function buildFallbackLandmarks(width: number, height: number): PoseLandmark[] {
     visibility: 0.9,
   }));
   arr[0] = { x: 0.5, y: 0.13, z: -0.04, visibility: 0.99 };
-  arr[11] = { x: 0.39, y: 0.26, z: 0, visibility: 0.98 };
-  arr[12] = { x: 0.61, y: 0.26, z: 0, visibility: 0.98 };
-  arr[13] = { x: 0.35, y: 0.42, z: 0, visibility: 0.94 };
-  arr[14] = { x: 0.65, y: 0.42, z: 0, visibility: 0.94 };
-  arr[15] = { x: 0.33, y: 0.55, z: 0, visibility: 0.92 };
-  arr[16] = { x: 0.67, y: 0.55, z: 0, visibility: 0.92 };
-  if (isCloseSelfie) {
-    arr[23] = { x: 0.43, y: 1.16, z: 0, visibility: 0.15 };
-    arr[24] = { x: 0.57, y: 1.16, z: 0, visibility: 0.15 };
-    arr[27] = { x: 0.45, y: 1.55, z: 0, visibility: 0.05 };
-    arr[28] = { x: 0.55, y: 1.55, z: 0, visibility: 0.05 };
+  arr[11] = { x: 0.5 - halfShoulder, y: 0.26, z: 0, visibility: 0.98 };
+  arr[12] = { x: 0.5 + halfShoulder, y: 0.26, z: 0, visibility: 0.98 };
+  arr[13] = { x: 0.5 - halfShoulder * 1.25, y: 0.42, z: 0, visibility: 0.94 };
+  arr[14] = { x: 0.5 + halfShoulder * 1.25, y: 0.42, z: 0, visibility: 0.94 };
+  arr[15] = { x: 0.5 - halfShoulder * 1.35, y: 0.55, z: 0, visibility: 0.92 };
+  arr[16] = { x: 0.5 + halfShoulder * 1.35, y: 0.55, z: 0, visibility: 0.92 };
+  if (isCloseSelfie || aspect < 0.3) {
+    arr[23] = { x: 0.5 - halfHip, y: 1.16, z: 0, visibility: 0.15 };
+    arr[24] = { x: 0.5 + halfHip, y: 1.16, z: 0, visibility: 0.15 };
+    arr[27] = { x: 0.5 - halfHip, y: 1.55, z: 0, visibility: 0.05 };
+    arr[28] = { x: 0.5 + halfHip, y: 1.55, z: 0, visibility: 0.05 };
   } else {
-    arr[23] = { x: 0.43, y: 0.55, z: 0, visibility: 0.96 };
-    arr[24] = { x: 0.57, y: 0.55, z: 0, visibility: 0.96 };
-    arr[25] = { x: 0.44, y: 0.74, z: 0, visibility: 0.93 };
-    arr[26] = { x: 0.56, y: 0.74, z: 0, visibility: 0.93 };
-    arr[27] = { x: 0.45, y: 0.92, z: 0, visibility: 0.94 };
-    arr[28] = { x: 0.55, y: 0.92, z: 0, visibility: 0.94 };
+    arr[23] = { x: 0.5 - halfHip, y: 0.55, z: 0, visibility: 0.96 };
+    arr[24] = { x: 0.5 + halfHip, y: 0.55, z: 0, visibility: 0.96 };
+    arr[25] = { x: 0.5 - halfHip, y: 0.74, z: 0, visibility: 0.93 };
+    arr[26] = { x: 0.5 + halfHip, y: 0.74, z: 0, visibility: 0.93 };
+    arr[27] = { x: 0.5 - halfHip, y: 0.92, z: 0, visibility: 0.94 };
+    arr[28] = { x: 0.5 + halfHip, y: 0.92, z: 0, visibility: 0.94 };
   }
   return arr;
 }
@@ -542,8 +564,54 @@ export async function prepareStandingPhotoInBrowser(
   const rh = effectiveLandmarks[24];
   const shoulderYNorm = ls && rs ? (ls.y + rs.y) / 2 : 0.22;
   const hipYNorm = lh && rh ? (lh.y + rh.y) / 2 : 0.56;
+  const torsoCenterXNorm =
+    ls && rs && lh && rh ? (ls.x + rs.x + lh.x + rh.x) / 4 : ls && rs ? (ls.x + rs.x) / 2 : 0.5;
+  const shoulderSpanXNorm = ls && rs ? Math.max(0.05, Math.abs(ls.x - rs.x)) : 0.24;
 
-  const depthRatios = await estimateTorsoDepthRatios(finalUrl, shoulderYNorm, hipYNorm);
+  // Measure real torso & waist silhouette widths from MediaPipe SelfieMulticlass mask, scanning
+  // outward from torso center so hanging arms are excluded and wide photos stay 100% invariant.
+  let chestMaskWidthFrac: number | undefined;
+  let waistMaskWidthFrac: number | undefined;
+  try {
+    const segmenter = await getSingletonImageSegmenter();
+    const seg = segmenter.segment(finalImg);
+    if (seg.categoryMask && seg.categoryMask.width > 16 && seg.categoryMask.height > 16) {
+      const mw = seg.categoryMask.width;
+      const mh = seg.categoryMask.height;
+      const mask = seg.categoryMask.getAsUint8Array();
+      const measureCorridorSpan = (yNorm: number, maxHalfSpanNorm: number): number | undefined => {
+        const y = Math.max(0, Math.min(mh - 1, Math.round(yNorm * mh)));
+        const cx = Math.max(0, Math.min(mw - 1, Math.round(torsoCenterXNorm * mw)));
+        const maxHalfPx = Math.max(2, Math.round(maxHalfSpanNorm * mw));
+        if (mask[y * mw + cx] === 0) return undefined;
+        let left = cx;
+        while (left > Math.max(0, cx - maxHalfPx) && mask[y * mw + (left - 1)] !== 0) {
+          left -= 1;
+        }
+        let right = cx;
+        while (right < Math.min(mw - 1, cx + maxHalfPx) && mask[y * mw + (right + 1)] !== 0) {
+          right += 1;
+        }
+        const spanPx = right - left + 1;
+        return spanPx >= 4 ? spanPx / mw : undefined;
+      };
+      const chestY = shoulderYNorm + (hipYNorm - shoulderYNorm) * 0.28;
+      const waistY = shoulderYNorm + (hipYNorm - shoulderYNorm) * 0.72;
+      chestMaskWidthFrac = measureCorridorSpan(chestY, shoulderSpanXNorm * 0.66);
+      waistMaskWidthFrac = measureCorridorSpan(waistY, shoulderSpanXNorm * 0.58);
+    }
+    seg.close();
+  } catch {
+    // Fall back cleanly to skeletal + 3D worldLandmarks proportions
+  }
+
+  const depthRatios = await estimateTorsoDepthRatios(
+    finalUrl,
+    shoulderYNorm,
+    hipYNorm,
+    torsoCenterXNorm,
+    shoulderSpanXNorm
+  );
 
   const body = extractBodyMeasurements({
     heightCm,
@@ -551,6 +619,8 @@ export async function prepareStandingPhotoInBrowser(
     worldLandmarks,
     imageWidth: finalImg.width,
     imageHeight: finalImg.height,
+    chestMaskWidthFrac,
+    waistMaskWidthFrac,
     depthRatios: depthRatios ?? undefined,
   });
 

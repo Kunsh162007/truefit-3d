@@ -238,12 +238,12 @@ test("Fit Engine enforces Oversized no-double-bump, Relaxed +1 bump & live Out-o
   assert.equal(boxyRel.recommendedSize, boxyReg.trueBaseSize);
   assert.match(boxyRel.adjustmentNote, /Already cut oversized/i);
 
-  // 2) Real Utility Jacket (Green variant, Regular cut): Relaxed bumps +1 safely
+  // 2) Real Utility Jacket (Green variant, Regular cut): M-build gets M on Regular and bumps +1 to L on Relaxed
   const utilityJacket = getProductById("utility-jacket")!;
   const regFit = evaluateProductFit({ body, product: utilityJacket, fitPreference: "regular" });
   const relFit = evaluateProductFit({ body, product: utilityJacket, fitPreference: "relaxed" });
-  assert.equal(regFit.recommendedSize, "S");
-  assert.equal(relFit.recommendedSize, "M");
+  assert.equal(regFit.recommendedSize, "M");
+  assert.equal(relFit.recommendedSize, "L");
 
   // 3) Real live per-color Out-of-Stock variant: utility-jacket (Brown) has S=false, M=false, L=true
   const utilityBrown = resolveProductColorVariant(utilityJacket, "Brown");
@@ -769,4 +769,142 @@ test("Chained 3-piece Full Outfit Try-On layers Jeans + T-Shirt + Coat on the sa
     isLayeredOuterwear: true,
   });
   assert.equal(altCoat.job.status, "pending");
+});
+
+test("Wide landscape photos produce identical cm measurements & sizes as portrait photos, and sizing scales accurately S→XL", () => {
+  // Same 175cm person in 800x1200 portrait vs. 2400x1200 wide landscape photo (3x wider frame -> x-offsets shrink by 1/3)
+  const portraitLandmarks = makeStandingLandmarks();
+  portraitLandmarks[11] = { x: 0.37, y: 0.25, z: 0, visibility: 0.98 };
+  portraitLandmarks[12] = { x: 0.63, y: 0.255, z: 0, visibility: 0.98 };
+  portraitLandmarks[23] = { x: 0.43, y: 0.54, z: 0, visibility: 0.96 };
+  portraitLandmarks[24] = { x: 0.57, y: 0.54, z: 0, visibility: 0.96 };
+
+  const wideLandmarks = portraitLandmarks.map((pt) => ({
+    ...pt,
+    x: 0.5 + (pt.x - 0.5) / 3,
+  }));
+
+  const portraitVal = validateStandingPhoto({
+    poseCount: 1,
+    landmarks: portraitLandmarks,
+    imageWidth: 800,
+    imageHeight: 1200,
+    fileSizeBytes: 250_000,
+    meanLuma: 135,
+  });
+  const wideVal = validateStandingPhoto({
+    poseCount: 1,
+    landmarks: wideLandmarks,
+    imageWidth: 2400,
+    imageHeight: 1200,
+    fileSizeBytes: 350_000,
+    meanLuma: 135,
+  });
+
+  assert.equal(portraitVal.allowed, true);
+  assert.equal(wideVal.allowed, true);
+  assert.ok(
+    Math.abs(portraitVal.shoulderTiltDeg - wideVal.shoulderTiltDeg) <= 0.2,
+    `Expected identical shoulder tilt on wide photo: portrait=${portraitVal.shoulderTiltDeg}, wide=${wideVal.shoulderTiltDeg}`
+  );
+
+  // Also test MediaPipe mask width fractions scaled by 1/3 on the 3x wider image
+  const portraitBody = extractBodyMeasurements({
+    heightCm: 175,
+    landmarks: portraitLandmarks,
+    imageWidth: 800,
+    imageHeight: 1200,
+    chestMaskWidthFrac: 0.24,
+    waistMaskWidthFrac: 0.21,
+  });
+  const wideBody = extractBodyMeasurements({
+    heightCm: 175,
+    landmarks: wideLandmarks,
+    imageWidth: 2400,
+    imageHeight: 1200,
+    chestMaskWidthFrac: 0.24 / 3,
+    waistMaskWidthFrac: 0.21 / 3,
+  });
+
+  assert.ok(Math.abs(portraitBody.shoulderWidthCm - wideBody.shoulderWidthCm) <= 0.2);
+  assert.ok(Math.abs(portraitBody.chestCircumferenceCm - wideBody.chestCircumferenceCm) <= 0.3);
+  assert.ok(Math.abs(portraitBody.waistCircumferenceCm - wideBody.waistCircumferenceCm) <= 0.3);
+
+  const tee = getProductById("dean-peached-organic-tee")!;
+  const jeans = getProductById("selvedge-5-pocket-jean")!;
+  const coat = getProductById("double-breasted-dinner-blazer")!;
+
+  for (const prod of [tee, jeans, coat]) {
+    const pFit = evaluateProductFit({ body: portraitBody, product: prod, fitPreference: "regular" });
+    const wFit = evaluateProductFit({ body: wideBody, product: prod, fitPreference: "regular" });
+    assert.equal(pFit.recommendedSize, wFit.recommendedSize, `Wide photo shifted size for ${prod.id}`);
+  }
+
+  // Calibrated multi-build accuracy check: Slim S, Average M, Broad L, Larger XL
+  const builds = [
+    { label: "S", heightCm: 165, shoulderWidthCm: 41, chestCircumferenceCm: 90, waistCircumferenceCm: 75, torsoLengthCm: 48, inseamLengthCm: 75 },
+    { label: "M", heightCm: 175, shoulderWidthCm: 44.5, chestCircumferenceCm: 98, waistCircumferenceCm: 81, torsoLengthCm: 52, inseamLengthCm: 79 },
+    { label: "L", heightCm: 184, shoulderWidthCm: 48, chestCircumferenceCm: 106, waistCircumferenceCm: 88, torsoLengthCm: 56, inseamLengthCm: 83 },
+    { label: "XL", heightCm: 190, shoulderWidthCm: 51, chestCircumferenceCm: 114, waistCircumferenceCm: 94, torsoLengthCm: 59, inseamLengthCm: 86 },
+  ] as const;
+
+  for (const b of builds) {
+    const mockBody = { ...portraitBody, ...b };
+    assert.equal(
+      evaluateProductFit({ body: mockBody, product: tee, fitPreference: "regular" }).recommendedSize,
+      b.label,
+      `Expected Size ${b.label} on T-shirt for ${b.label} build`
+    );
+    assert.equal(
+      evaluateProductFit({ body: mockBody, product: jeans, fitPreference: "regular" }).recommendedSize,
+      b.label,
+      `Expected Size ${b.label} on Jeans for ${b.label} build`
+    );
+    assert.equal(
+      evaluateProductFit({ body: mockBody, product: coat, fitPreference: "regular" }).recommendedSize,
+      b.label,
+      `Expected Size ${b.label} on Coat for ${b.label} build`
+    );
+  }
+
+  // 176 cm lean shopper standing slightly angled (~22° yaw) in a 768x1365 portrait photo (matching real full-body proportions)
+  const angled176Landmarks = makeStandingLandmarks();
+  angled176Landmarks[0] = { x: 0.48, y: 0.28, z: -0.05, visibility: 0.99 };
+  angled176Landmarks[11] = { x: 0.38, y: 0.35, z: -0.06, visibility: 0.98 };
+  angled176Landmarks[12] = { x: 0.58, y: 0.35, z: 0.06, visibility: 0.98 };
+  angled176Landmarks[23] = { x: 0.42, y: 0.54, z: -0.03, visibility: 0.96 };
+  angled176Landmarks[24] = { x: 0.54, y: 0.54, z: 0.03, visibility: 0.96 };
+  angled176Landmarks[27] = { x: 0.43, y: 0.77, z: 0, visibility: 0.95 };
+  angled176Landmarks[28] = { x: 0.54, y: 0.77, z: 0, visibility: 0.95 };
+  angled176Landmarks[31] = { x: 0.43, y: 0.80, z: 0, visibility: 0.92 };
+  angled176Landmarks[32] = { x: 0.54, y: 0.80, z: 0, visibility: 0.92 };
+  const angledWorld = angled176Landmarks.map((pt) => ({ ...pt }));
+  angledWorld[11] = { x: -0.175, y: 0.0, z: -0.07, visibility: 0.98 };
+  angledWorld[12] = { x: 0.175, y: 0.0, z: 0.07, visibility: 0.98 };
+  angledWorld[23] = { x: -0.1, y: 0.48, z: -0.03, visibility: 0.96 };
+  angledWorld[24] = { x: 0.1, y: 0.48, z: 0.03, visibility: 0.96 };
+
+  const body176 = extractBodyMeasurements({
+    heightCm: 176,
+    landmarks: angled176Landmarks,
+    worldLandmarks: angledWorld,
+    imageWidth: 768,
+    imageHeight: 1365,
+  });
+  const shirt = getProductById("whiting-checked-wool-overshirt")!;
+  assert.equal(
+    evaluateProductFit({ body: body176, product: tee, fitPreference: "regular" }).recommendedSize,
+    "M",
+    `Expected Size M for 176 cm angled shopper on regular tee (body=${JSON.stringify(body176)})`
+  );
+  assert.equal(
+    evaluateProductFit({ body: body176, product: shirt, fitPreference: "regular" }).recommendedSize,
+    "M",
+    `Expected Size M for 176 cm angled shopper on regular shirt`
+  );
+  assert.equal(
+    evaluateProductFit({ body: body176, product: coat, fitPreference: "regular" }).recommendedSize,
+    "M",
+    `Expected Size M for 176 cm angled shopper on regular coat`
+  );
 });

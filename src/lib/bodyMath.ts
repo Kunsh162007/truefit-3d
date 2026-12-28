@@ -206,7 +206,11 @@ export function validateStandingPhoto(input: PhotoValidationInput): PhotoValidat
     };
   }
 
-  const shoulderDx = Math.abs(ls!.x - rs!.x);
+  const aspectRatio =
+    input.imageWidth > 0 && input.imageHeight > 0
+      ? input.imageWidth / input.imageHeight
+      : 1;
+  const shoulderDx = Math.abs(ls!.x - rs!.x) * aspectRatio;
   const shoulderDy = Math.abs(ls!.y - rs!.y);
   const shoulderTiltDeg = Number(((Math.atan2(shoulderDy, Math.max(shoulderDx, 0.01)) * 180) / Math.PI).toFixed(1));
   const cameraPitchDeg = computeCameraPitchDeg(input.worldLandmarks);
@@ -373,7 +377,7 @@ export function extractBodyMeasurements(input: BodyMeasurementsInput): BodyMeasu
 
   const footPts = [LM.LEFT_HEEL, LM.RIGHT_HEEL, LM.LEFT_FOOT_INDEX, LM.RIGHT_FOOT_INDEX]
     .map((idx) => getLm(input.landmarks, idx))
-    .filter((pt): pt is PoseLandmark => isVisible(pt, 0.3));
+    .filter((pt): pt is PoseLandmark => isVisible(pt, 0.3) && pt.y > hipYNorm + 0.05);
 
   let cmPerNormY: number;
   if (footPts.length > 0 || isVisible(la, 0.45) || isVisible(ra, 0.45)) {
@@ -395,9 +399,57 @@ export function extractBodyMeasurements(input: BodyMeasurementsInput): BodyMeasu
   }
 
   const shoulderWidthNorm = distPhysical(ls, rs);
-  const shoulderWidthCm = clamp(shoulderWidthNorm * cmPerNormY * 1.12, 34, 62);
-
   const torsoLengthCm = clamp(torsoSpanNorm * cmPerNormY, 38, 72);
+
+  // Estimate body yaw rotation (when shopper stands slightly angled 10°-30° to camera)
+  // from 3D worldLandmarks Z-depth difference so projected 2D horizontal widths aren't foreshortened.
+  let yawCompensation = 1;
+  let worldShoulderCm: number | null = null;
+  if (input.worldLandmarks && input.worldLandmarks.length >= 25) {
+    const wls = input.worldLandmarks[LM.LEFT_SHOULDER];
+    const wrs = input.worldLandmarks[LM.RIGHT_SHOULDER];
+    const wlh = input.worldLandmarks[LM.LEFT_HIP];
+    const wrh = input.worldLandmarks[LM.RIGHT_HIP];
+    if (
+      wls &&
+      wrs &&
+      wlh &&
+      wrh &&
+      wls.z !== undefined &&
+      wrs.z !== undefined &&
+      wlh.z !== undefined &&
+      wrh.z !== undefined
+    ) {
+      const dx3 = Math.abs(wls.x - wrs.x);
+      const dz3 = Math.abs(wls.z - wrs.z);
+      if (dx3 > 0.1) {
+        const yawRad = Math.min((32 * Math.PI) / 180, Math.atan2(dz3, dx3));
+        yawCompensation = 1 / Math.max(0.84, Math.cos(yawRad));
+      }
+
+      const shoulder3D = Math.hypot(wls.x - wrs.x, wls.y - wrs.y, wls.z - wrs.z);
+      const smx = (wls.x + wrs.x) / 2;
+      const smy = (wls.y + wrs.y) / 2;
+      const smz = (wls.z + wrs.z) / 2;
+      const hmx = (wlh.x + wrh.x) / 2;
+      const hmy = (wlh.y + wrh.y) / 2;
+      const hmz = (wlh.z + wrh.z) / 2;
+      const torso3D = Math.hypot(smx - hmx, smy - hmy, smz - hmz);
+      if (torso3D > 0.25 && shoulder3D > 0.2 && shoulder3D < 0.7) {
+        worldShoulderCm = clamp((shoulder3D / torso3D) * torsoLengthCm * 1.15, 35, 62);
+      }
+    }
+  }
+
+  // MediaPipe landmarks 11/12 sit inside the humeral joint (~0.87 of garment shoulder seam width -> *1.15)
+  const raw2DShoulderCm = clamp(shoulderWidthNorm * cmPerNormY * 1.15 * yawCompensation, 35, 62);
+  const statureRefShoulderCm = clamp(heightCm * 0.252, 37, 54);
+  let shoulderWidthCm =
+    worldShoulderCm !== null
+      ? clamp(raw2DShoulderCm * 0.65 + worldShoulderCm * 0.35, 35, 62)
+      : raw2DShoulderCm;
+  // Guard against extreme perspective shrinkage on slightly turned poses when worldLandmarks are absent
+  shoulderWidthCm = clamp(Math.max(shoulderWidthCm, statureRefShoulderCm * 0.88), 35, 62);
 
   const leftArmNorm =
     isVisible(le, 0.4) && isVisible(lw, 0.4)
@@ -414,21 +466,46 @@ export function extractBodyMeasurements(input: BodyMeasurementsInput): BodyMeasu
       ? clamp((Math.max(la?.y ?? 0, ra?.y ?? 0) - hipYNorm) * cmPerNormY, 58, 102)
       : Number((heightCm * 0.46).toFixed(1));
 
-  // Chest & waist silhouette width (use browser MediaPipe mask width when available, else shoulder/hip geometry).
-  const chestFrontWidthCm = input.chestMaskWidthFrac
-    ? clamp(input.chestMaskWidthFrac * aspectRatio * cmPerNormY, 24, 52)
-    : clamp(shoulderWidthCm * 0.78, 25, 48);
+  // Chest & waist silhouette width: fuse MediaPipe SelfieMulticlass mask width (algebraically
+  // invariant to photo width since maskFrac * (W/H) * (H * heightCm / bodyPx) = heightCm * maskPx / bodyPx)
+  // with skeletal anthropometry + yaw compensation.
+  const skeletalChestFrontCm = clamp(shoulderWidthCm * 0.81, 26, 49);
+  const rawMaskChestCm =
+    input.chestMaskWidthFrac && input.chestMaskWidthFrac > 0
+      ? input.chestMaskWidthFrac * aspectRatio * cmPerNormY * yawCompensation
+      : null;
+  const chestFrontWidthCm =
+    rawMaskChestCm !== null
+      ? clamp(
+          clamp(rawMaskChestCm, skeletalChestFrontCm * 0.84, skeletalChestFrontCm * 1.24) * 0.65 +
+            skeletalChestFrontCm * 0.35,
+          26,
+          50
+        )
+      : skeletalChestFrontCm;
 
-  const hipWidthCm = clamp(distPhysical(lh, rh) * cmPerNormY * 1.25, 22, 48);
-  const waistFrontWidthCm = input.waistMaskWidthFrac
-    ? clamp(input.waistMaskWidthFrac * aspectRatio * cmPerNormY, 20, 48)
-    : clamp((chestFrontWidthCm + hipWidthCm) * 0.45, 21, 45);
+  // MediaPipe hip joints (23/24) measure interior hip sockets (~0.62 of outer hip width), so scale by 1.62
+  const hipWidthCm = clamp(distPhysical(lh, rh) * cmPerNormY * 1.62 * yawCompensation, 28, 50);
+  const skeletalWaistFrontCm = clamp(chestFrontWidthCm * 0.86 + (hipWidthCm - 34) * 0.18, 23, 45);
+  const rawMaskWaistCm =
+    input.waistMaskWidthFrac && input.waistMaskWidthFrac > 0
+      ? input.waistMaskWidthFrac * aspectRatio * cmPerNormY * yawCompensation
+      : null;
+  const waistFrontWidthCm =
+    rawMaskWaistCm !== null
+      ? clamp(
+          clamp(rawMaskWaistCm, skeletalWaistFrontCm * 0.82, skeletalWaistFrontCm * 1.26) * 0.65 +
+            skeletalWaistFrontCm * 0.35,
+          22,
+          47
+        )
+      : skeletalWaistFrontCm;
 
   const usedDepthEstimate = Boolean(
     input.depthRatios?.chestDepthRatio !== undefined || input.depthRatios?.waistDepthRatio !== undefined
   );
   const chestDepthRatio = input.depthRatios?.chestDepthRatio ?? 0.71;
-  const waistDepthRatio = input.depthRatios?.waistDepthRatio ?? 0.68;
+  const waistDepthRatio = input.depthRatios?.waistDepthRatio ?? 0.69;
 
   const chestCircumferenceCm = clamp(ellipseCircumferenceCm(chestFrontWidthCm, chestDepthRatio), 72, 138);
   const waistCircumferenceCm = clamp(ellipseCircumferenceCm(waistFrontWidthCm, waistDepthRatio), 58, 130);

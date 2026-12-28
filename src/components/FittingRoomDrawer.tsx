@@ -7,6 +7,7 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  Download,
   QrCode,
   RotateCw,
   SlidersHorizontal,
@@ -18,13 +19,18 @@ import { QRCodeSVG } from "qrcode.react";
 import BeforeAfterSlider from "@/components/BeforeAfterSlider";
 import ThreeDTurntable from "@/components/ThreeDTurntable";
 import { resolveProductColorVariant } from "@/lib/catalog";
-import { getClientTryOnCache, setClientTryOnCache } from "@/lib/clientTryOnCache";
+import {
+  ClientCachedEntry,
+  getClientTryOnCache,
+  listSavedTryOnHistory,
+  setClientTryOnCache,
+} from "@/lib/clientTryOnCache";
 import {
   prepareStandingPhotoInBrowser,
   recolorUpperGarmentOnCanvas,
   renderPracticeCompositePreview,
 } from "@/lib/clientVision";
-import { extractBodyMeasurements, rescaleBodyMeasurements } from "@/lib/bodyMath";
+import { rescaleBodyMeasurements } from "@/lib/bodyMath";
 import { SavedFitPass, saveFitPass } from "@/lib/fitPassStorage";
 import { evaluateProductFit } from "@/lib/fitEngine";
 import {
@@ -180,6 +186,7 @@ export default function FittingRoomDrawer({
   const [displayImageUrl, setDisplayImageUrl] = useState<string>("");
   const [baseTryOnImageUrl, setBaseTryOnImageUrl] = useState<string>("");
   const [activeColorIdx, setActiveColorIdx] = useState(initialColorIdx);
+  const [savedLooks, setSavedLooks] = useState<Array<ClientCachedEntry & { key: string }>>([]);
 
   // Out-of-Stock Notify State
   const [notifyContact, setNotifyContact] = useState("");
@@ -228,6 +235,7 @@ export default function FittingRoomDrawer({
     setNotifySentMsg(null);
     setDisplayImageUrl("");
     setBaseTryOnImageUrl("");
+    setSavedLooks(listSavedTryOnHistory(12));
     setStep(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, product.id, initialColorIdx, customSandbox?.previewDataUrl]);
@@ -813,7 +821,12 @@ export default function FittingRoomDrawer({
           fitReport: startData.fitReport ?? null,
           displayUrl: shownUrl,
           cachedAtMs: Date.now(),
+          productId: product.id,
+          displayTitle: product.displayTitle,
+          colorName: activeSwatch?.name ?? "Default",
+          size: opts?.targetSize ?? startData.fitReport?.recommendedSize ?? selectedSize,
         });
+        setSavedLooks(listSavedTryOnHistory(12));
       }
       if (onSyncTryOnToCloud && currentJob.status === "success") {
         onSyncTryOnToCloud({
@@ -926,11 +939,60 @@ export default function FittingRoomDrawer({
     }
   }
 
+  async function handleDownloadTryOnPhoto() {
+    if (!displayImageUrl) return;
+    const filename = `truefit-${product.id}-size-${selectedSize.toLowerCase()}.jpg`;
+    try {
+      const res = await fetch(displayImageUrl);
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 2_000);
+    } catch {
+      const a = document.createElement("a");
+      a.href = displayImageUrl;
+      a.download = filename;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+  }
+
   const activeEval = fitReport?.evaluations[selectedSize];
-  const shoulderDetail = activeEval?.zoneBreakdown[0];
-  const shoulderBadge = badgeColors(shoulderDetail?.status ?? "just_right");
   const photoReady = Boolean(previewDataUrl && body && validation?.allowed);
   const tryOnStarted = Boolean(displayImageUrl || tryOnLoading || tryOnError || tryOnJob);
+  const activeSwatchForCache = product.colors[activeColorIdx] ?? product.colors[0];
+  const cachedForCurrentProduct =
+    !customSandbox && (personHash || personImageId)
+      ? getClientTryOnCache({
+          personHash: personHash || personImageId,
+          productId: `${product.id}:${activeSwatchForCache?.name ?? "default"}`,
+          size: selectedSize,
+          fitPreference,
+        })
+      : null;
+
+  function handleOpenSavedLook(entry: ClientCachedEntry) {
+    if (entry.fitReport) {
+      setFitReport(entry.fitReport);
+    }
+    if (entry.size) {
+      setSelectedSize(entry.size);
+    }
+    setTryOnError(null);
+    setTryOnJob({ ...entry.job, cached: true });
+    setBaseTryOnImageUrl(entry.displayUrl);
+    setDisplayImageUrl(entry.displayUrl);
+    setStageView("xray");
+    setStep(2);
+  }
   const previewFitReport =
     !customSandbox && body
       ? evaluateProductFit({
@@ -1420,6 +1482,17 @@ export default function FittingRoomDrawer({
                     </div>
                   )}
 
+                  {cachedForCurrentProduct && (
+                    <button
+                      type="button"
+                      className="tf-dark-cta-btn"
+                      onClick={() => handleOpenSavedLook(cachedForCurrentProduct)}
+                    >
+                      <CheckCircle2 size={16} />
+                      View Saved Try-On for This Item (0 Credits)
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     className="tf-primary-indigo-btn"
@@ -1433,6 +1506,72 @@ export default function FittingRoomDrawer({
                   </button>
                   <div style={{ fontSize: "0.71rem", color: "#047857", textAlign: "center" }}>
                     Nothing is sent to Clothsy AI until you click the button above.
+                  </div>
+                </div>
+              )}
+
+              {/* Recent Generated Try-On Photos Strip (remembers earlier generated looks across reloads) */}
+              {savedLooks.length > 0 && (
+                <div
+                  style={{
+                    background: "#ffffff",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: 12,
+                    padding: "10px 12px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8,
+                  }}
+                >
+                  <strong style={{ fontSize: "0.78rem", color: "#0f172a" }}>
+                    Previously Generated Photos ({savedLooks.length})
+                  </strong>
+                  <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4 }}>
+                    {savedLooks.map((entry) => (
+                      <button
+                        key={entry.key}
+                        type="button"
+                        onClick={() => handleOpenSavedLook(entry)}
+                        title={`View saved try-on: ${entry.displayTitle ?? "Saved Look"}`}
+                        style={{
+                          flexShrink: 0,
+                          width: 78,
+                          border:
+                            displayImageUrl === entry.displayUrl
+                              ? "2px solid #0f172a"
+                              : "1px solid #cbd5e1",
+                          borderRadius: 10,
+                          background: "#f8fafc",
+                          padding: 4,
+                          textAlign: "left",
+                        }}
+                      >
+                        <img
+                          src={entry.displayUrl}
+                          alt={entry.displayTitle ?? "Saved look"}
+                          style={{
+                            width: "100%",
+                            height: 82,
+                            objectFit: "cover",
+                            borderRadius: 6,
+                            display: "block",
+                          }}
+                        />
+                        <div
+                          style={{
+                            fontSize: "0.64rem",
+                            fontWeight: 700,
+                            color: "#334155",
+                            marginTop: 4,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {entry.displayTitle ?? "Saved Look"}
+                        </div>
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}
@@ -1537,193 +1676,124 @@ export default function FittingRoomDrawer({
                 </div>
               )}
 
-              {/* Option 2 Stage Container */}
+              {/* Clean Try-On Stage Container (Zero Overlays on Photo) */}
               {tryOnJob?.status !== "blocked_out_of_stock" && (
-                <div className="tf-stage">
-                  {/* Top-Left Pill: Height • Fit Preference */}
-                  <div className="tf-stage-pill">
-                    {cmToFeetInches(heightCm)} •{" "}
-                    {fitPreference === "slim"
-                      ? "Slim Fit"
-                      : fitPreference === "relaxed"
-                      ? "Relaxed Fit"
-                      : "Regular Fit"}
-                    {tryOnJob?.cached && (
-                      <span style={{ marginLeft: 6, color: "#0f766e" }}>• Instant Cache</span>
+                <>
+                  <div className="tf-stage">
+                    {/* Shimmer Loading State */}
+                    {tryOnLoading && (
+                      <div
+                        className="tf-shimmer"
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          padding: 24,
+                          textAlign: "center",
+                        }}
+                      >
+                        <div style={{ fontWeight: 800, fontSize: "1rem", color: "var(--ink)" }}>
+                          Draping outfit with Clothsy AI (~15–25s)…
+                        </div>
+                        <div style={{ fontSize: "0.8rem", color: "var(--muted)", marginTop: 6 }}>
+                          Checking size {selectedSize} proportions on your {cmToFeetInches(heightCm)} frame…
+                        </div>
+                      </div>
+                    )}
+
+                    {!tryOnLoading && tryOnError && (
+                      <div
+                        style={{
+                          padding: 24,
+                          textAlign: "center",
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          gap: 10,
+                          maxWidth: 380,
+                        }}
+                      >
+                        <strong style={{ color: "#be123c", fontSize: "0.92rem", lineHeight: 1.4 }}>
+                          {tryOnError}
+                        </strong>
+                        <span style={{ fontSize: "0.78rem", color: "var(--muted)", lineHeight: 1.4 }}>
+                          Your standing photo is already saved and 0 credits were used for this failed attempt.
+                        </span>
+                        <button
+                          type="button"
+                          className="tf-primary-indigo-btn"
+                          style={{ width: "auto", padding: "9px 18px", fontSize: "0.84rem" }}
+                          onClick={() => void runFitAndTryOn({ targetSize: selectedSize })}
+                        >
+                          <RotateCw size={15} />
+                          Retry Try-On
+                        </button>
+                      </div>
+                    )}
+
+                    {!tryOnLoading && !tryOnError && displayImageUrl && (
+                      <>
+                        {stageView === "slider" && previewDataUrl ? (
+                          <BeforeAfterSlider beforeUrl={previewDataUrl} afterUrl={displayImageUrl} />
+                        ) : (
+                          <div className="tf-stage-frame">
+                            <img
+                              src={displayImageUrl}
+                              alt="Virtual try-on preview"
+                              className="tf-stage-img"
+                            />
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
 
-                  {/* Top-Right Quick Change Photo Button */}
-                  <button
-                    type="button"
-                    onClick={() => setStep(1)}
+                  {/* Clean Action Bar Below Photo: Download, Before/After & Change Photo */}
+                  <div
                     style={{
-                      position: "absolute",
-                      top: 12,
-                      right: 12,
-                      zIndex: 8,
-                      background: "rgba(255,255,255,0.92)",
-                      backdropFilter: "blur(6px)",
-                      color: "#0f172a",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: 999,
-                      padding: "5px 10px",
-                      fontSize: "0.74rem",
-                      fontWeight: 700,
-                      display: "inline-flex",
+                      display: "flex",
                       alignItems: "center",
-                      gap: 5,
-                      boxShadow: "0 2px 8px rgba(15, 23, 42, 0.08)",
+                      justifyContent: "space-between",
+                      gap: 8,
+                      flexWrap: "wrap",
                     }}
                   >
-                    <Upload size={12} />
-                    Change Photo
-                  </button>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      {!tryOnLoading && displayImageUrl && (
+                        <button
+                          type="button"
+                          className="tf-action-chip"
+                          onClick={() => void handleDownloadTryOnPhoto()}
+                        >
+                          <Download size={13} />
+                          Download Photo
+                        </button>
+                      )}
+                      {!tryOnLoading && displayImageUrl && previewDataUrl && (
+                        <button
+                          type="button"
+                          className={`tf-action-chip ${stageView === "slider" ? "emerald" : ""}`}
+                          onClick={() => setStageView((v) => (v === "xray" ? "slider" : "xray"))}
+                        >
+                          <SlidersHorizontal size={13} />
+                          {stageView === "xray" ? "Before / After" : "Single View"}
+                        </button>
+                      )}
+                    </div>
 
-                  {/* Stage Mode Toggle Pill (Fit X-Ray vs Before/After Slider) */}
-                  {!tryOnLoading && displayImageUrl && previewDataUrl && (
                     <button
                       type="button"
-                      onClick={() => setStageView((v) => (v === "xray" ? "slider" : "xray"))}
-                      style={{
-                        position: "absolute",
-                        bottom: 12,
-                        left: 12,
-                        zIndex: 8,
-                        background: "rgba(15,23,42,0.82)",
-                        color: "#fff",
-                        border: "none",
-                        borderRadius: 999,
-                        padding: "5px 11px",
-                        fontSize: "0.74rem",
-                        fontWeight: 700,
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 5,
-                      }}
+                      className="tf-action-chip"
+                      onClick={() => setStep(1)}
                     >
-                      <SlidersHorizontal size={13} />
-                      {stageView === "xray" ? "Before / After Slider" : "Show Fit X-Ray Callouts"}
+                      <Upload size={13} />
+                      Change Photo
                     </button>
-                  )}
-
-                  {/* Shimmer Loading State */}
-                  {tryOnLoading && (
-                    <div
-                      className="tf-shimmer"
-                      style={{
-                        width: "100%",
-                        height: "100%",
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        padding: 24,
-                        textAlign: "center",
-                      }}
-                    >
-                      <div style={{ fontWeight: 800, fontSize: "1rem", color: "var(--ink)" }}>
-                        Draping outfit with Clothsy AI (~15–25s)…
-                      </div>
-                      <div style={{ fontSize: "0.8rem", color: "var(--muted)", marginTop: 6 }}>
-                        Checking size {selectedSize} proportions on your {cmToFeetInches(heightCm)} frame…
-                      </div>
-                    </div>
-                  )}
-
-                  {!tryOnLoading && tryOnError && (
-                    <div
-                      style={{
-                        padding: 24,
-                        textAlign: "center",
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "center",
-                        gap: 10,
-                        maxWidth: 380,
-                      }}
-                    >
-                      <strong style={{ color: "#be123c", fontSize: "0.92rem", lineHeight: 1.4 }}>
-                        {tryOnError}
-                      </strong>
-                      <span style={{ fontSize: "0.78rem", color: "var(--muted)", lineHeight: 1.4 }}>
-                        Your standing photo is already saved and 0 credits were used for this failed attempt.
-                      </span>
-                      <button
-                        type="button"
-                        className="tf-primary-indigo-btn"
-                        style={{ width: "auto", padding: "9px 18px", fontSize: "0.84rem" }}
-                        onClick={() => void runFitAndTryOn({ targetSize: selectedSize })}
-                      >
-                        <RotateCw size={15} />
-                        Retry Try-On
-                      </button>
-                    </div>
-                  )}
-
-                  {!tryOnLoading && !tryOnError && displayImageUrl && (
-                    <>
-                      {stageView === "slider" && previewDataUrl ? (
-                        <BeforeAfterSlider beforeUrl={previewDataUrl} afterUrl={displayImageUrl} />
-                      ) : (
-                        <div className="tf-stage-frame">
-                          <img
-                            src={displayImageUrl}
-                            alt="Virtual try-on preview"
-                            className="tf-stage-img"
-                          />
-
-                          {/* Option 2 Shoulder Callout Pill */}
-                          {shoulderDetail && (
-                            <div
-                              className="tf-xray-shoulder-pill"
-                              style={{
-                                top: `${Math.max(
-                                  8,
-                                  Math.min(
-                                    72,
-                                    Math.round(
-                                      ((isLowerBodyCategory(product.category)
-                                        ? body?.hipYNorm ?? 0.54
-                                        : body?.shoulderYNorm ?? 0.24) * 100)
-                                    )
-                                  )
-                                )}%`,
-                                background: shoulderBadge.bg,
-                                color: shoulderBadge.color,
-                              }}
-                            >
-                              <span
-                                style={{
-                                  width: 8,
-                                  height: 8,
-                                  borderRadius: 99,
-                                  background: shoulderBadge.dot,
-                                }}
-                              />
-                              {isLowerBodyCategory(product.category) ? "Waist" : "Shoulders"}:{" "}
-                              {shoulderDetail.summary.split(" (")[0]}
-                            </div>
-                          )}
-
-                          {/* Option 2 Dynamic Red Dashed Hem Line */}
-                          {activeEval && (
-                            <div
-                              className="tf-hem-line-wrap"
-                              style={{ top: `${Math.round(activeEval.hemLineYNorm * 100)}%` }}
-                            >
-                              <div className="tf-hem-dashed" />
-                              <span className="tf-hem-pill">
-                                {isLowerBodyCategory(product.category) ? "Ankle hem" : "Hem ends here"} (Size{" "}
-                                {selectedSize})
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
+                  </div>
+                </>
               )}
 
               {/* 0-Credit Color Swatch Strip */}
@@ -1835,7 +1905,7 @@ export default function FittingRoomDrawer({
                   </button>
                 )}
 
-              {/* Compact Fit Explanation & Model vs You Reality Check */}
+              {/* Fit Breakdown Details Below Photo */}
               {fitReport && activeEval && (
                 <div
                   style={{
@@ -1848,15 +1918,16 @@ export default function FittingRoomDrawer({
                     lineHeight: 1.42,
                     display: "flex",
                     flexDirection: "column",
-                    gap: 4,
+                    gap: 8,
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
                     <strong style={{ color: "#0f172a" }}>
                       ★ Best Match: Size {fitReport.recommendedSize} ({activeEval.badgeLabel} •{" "}
                       {activeEval.fitScore}% Fit)
                     </strong>
                     <span style={{ fontSize: "0.7rem", color: "#4338ca", fontWeight: 700 }}>
+                      {cmToFeetInches(heightCm)} ({heightCm} cm) •{" "}
                       {fitReport.sizingSource === "store_catalog"
                         ? "Brand Size Guide"
                         : fitReport.sizingSource === "exact_custom_cm"
@@ -1864,8 +1935,109 @@ export default function FittingRoomDrawer({
                         : "Standard Size Guide"}
                     </span>
                   </div>
+
+                  {/* Zone Fit Details (Shoulders/Chest/Length or Waist/Hips/Inseam) — shown cleanly below image */}
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {activeEval.zoneBreakdown.map((z) => {
+                      const c = badgeColors(z.status);
+                      const label = z.zone.charAt(0).toUpperCase() + z.zone.slice(1);
+                      return (
+                        <span
+                          key={z.zone}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 5,
+                            background: c.bg,
+                            color: c.color,
+                            padding: "3px 9px",
+                            borderRadius: 999,
+                            fontSize: "0.72rem",
+                            fontWeight: 700,
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 7,
+                              height: 7,
+                              borderRadius: 99,
+                              background: c.dot,
+                            }}
+                          />
+                          {label}: {z.summary}
+                        </span>
+                      );
+                    })}
+                  </div>
+
                   <div>{fitReport.modelVsYouText}</div>
                   <div style={{ color: "#0f766e", fontWeight: 600 }}>{fitReport.adjustmentNote}</div>
+                </div>
+              )}
+
+              {/* Recent Generated Photos Strip in Step 2 so user can switch back to earlier looks & download */}
+              {savedLooks.length > 1 && (
+                <div
+                  style={{
+                    background: "#ffffff",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: 12,
+                    padding: "10px 12px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8,
+                  }}
+                >
+                  <strong style={{ fontSize: "0.76rem", color: "#0f172a" }}>
+                    Recent Generated Photos ({savedLooks.length})
+                  </strong>
+                  <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 2 }}>
+                    {savedLooks.map((entry) => (
+                      <button
+                        key={entry.key}
+                        type="button"
+                        onClick={() => handleOpenSavedLook(entry)}
+                        title={`View ${entry.displayTitle ?? "Saved Look"}`}
+                        style={{
+                          flexShrink: 0,
+                          width: 70,
+                          border:
+                            displayImageUrl === entry.displayUrl
+                              ? "2px solid #0f172a"
+                              : "1px solid #cbd5e1",
+                          borderRadius: 8,
+                          background: "#f8fafc",
+                          padding: 3,
+                          textAlign: "left",
+                        }}
+                      >
+                        <img
+                          src={entry.displayUrl}
+                          alt={entry.displayTitle ?? "Saved look"}
+                          style={{
+                            width: "100%",
+                            height: 72,
+                            objectFit: "cover",
+                            borderRadius: 5,
+                            display: "block",
+                          }}
+                        />
+                        <div
+                          style={{
+                            fontSize: "0.62rem",
+                            fontWeight: 700,
+                            color: "#334155",
+                            marginTop: 3,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {entry.displayTitle ?? "Look"}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </>

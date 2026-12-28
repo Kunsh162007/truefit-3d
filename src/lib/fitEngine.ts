@@ -4,6 +4,7 @@ import {
   FitBadge,
   FitPreference,
   FitReport,
+  GarmentCategory,
   IntendedFit,
   ProductItem,
   SIZE_ORDER,
@@ -30,21 +31,73 @@ function getStretchChestBuffer(stretch: 1 | 2 | 3): number {
   return 2;
 }
 
-function getTargetEaseForCut(cut: IntendedFit): number {
-  if (cut === "slim") return 5.5;
-  if (cut === "oversized") return 16;
-  return 9.5;
+function getTargetTopLengthCm(category: GarmentCategory, body: BodyMeasurementsCm): number | null {
+  // Ideal garment length scales naturally with the shopper's height & torso length so tall/lean
+  // shoppers (e.g. 176 cm) aren't squeezed into short Size S sleeves/hems.
+  const baseTorso = Math.max(body.torsoLengthCm, body.heightCm * 0.295);
+  switch (category) {
+    case "tshirt":
+      return baseTorso + 18.0; // ~70 cm for 176 cm shopper (Size M)
+    case "shirt":
+      return baseTorso + 21.0; // ~73 cm for 176 cm shopper (Size M)
+    case "sweater":
+      return baseTorso + 15.0; // ~67 cm for 176 cm shopper (Size M)
+    case "jacket":
+      return baseTorso + 15.5; // ~67.5 cm for 176 cm shopper (Size M)
+    case "hoodie":
+      return baseTorso + 18.0; // ~70 cm for 176 cm shopper (Size M)
+    case "coat":
+      return baseTorso + 41.0; // ~93-94 cm for 176 cm shopper (Size M)
+    default:
+      return null;
+  }
 }
 
-function classifyBadge(chestEaseCm: number, shoulderEaseCm: number, stretch: 1 | 2 | 3): FitBadge {
+function getTargetEaseForCategoryAndCut(category: GarmentCategory, cut: IntendedFit): number {
+  const baseByCategory: Record<GarmentCategory, number> = {
+    tshirt: 9.5,
+    dress: 9.0,
+    shirt: 13.5,
+    sweater: 13.5,
+    jacket: 17.5,
+    coat: 20.0,
+    hoodie: 20.5,
+    jeans: 4.5,
+    trousers: 4.5,
+    joggers: 5.5,
+  };
+  const base = baseByCategory[category] ?? 10.0;
+  if (cut === "slim") return Math.max(5.0, base - 4.0);
+  if (cut === "oversized") return base + 4.5;
+  return base;
+}
+
+function getTargetShoulderEase(category: GarmentCategory, cut: IntendedFit): number {
+  const isOuter = category === "jacket" || category === "coat" || category === "hoodie";
+  const base = isOuter ? 4.5 : category === "dress" ? 1.0 : category === "tshirt" ? 1.2 : 2.2;
+  if (cut === "slim") return Math.max(0.5, base - 1.2);
+  if (cut === "oversized") return base + 2.5;
+  return base;
+}
+
+function classifyBadge(
+  chestEaseCm: number,
+  shoulderEaseCm: number,
+  stretch: 1 | 2 | 3,
+  targetEaseCm: number
+): FitBadge {
   const stretchBuffer = getStretchChestBuffer(stretch);
-  if (chestEaseCm < 2 + stretchBuffer || shoulderEaseCm < -2.2) {
+  const minTight = Math.max(2, targetEaseCm - 7.5) + stretchBuffer;
+  const maxSnug = targetEaseCm - 3.5 + stretchBuffer;
+  const maxJustRight = targetEaseCm + 4.5 + Math.max(0, stretchBuffer);
+
+  if (chestEaseCm < minTight || shoulderEaseCm < -2.2) {
     return "too_tight";
   }
-  if (chestEaseCm <= 5.5 + stretchBuffer) {
+  if (chestEaseCm <= maxSnug) {
     return "fitted_snug";
   }
-  if (chestEaseCm <= 12 + Math.max(0, stretchBuffer)) {
+  if (chestEaseCm <= maxJustRight) {
     return "just_right";
   }
   return "relaxed_loose";
@@ -88,12 +141,12 @@ function evaluateSingleSize(
     const inseamCm = spec.inseamCm ?? Number((spec.lengthCm * 0.74).toFixed(1));
     const inseamEaseCm = Number((inseamCm - body.inseamLengthCm).toFixed(1));
     const targetWaistEase =
-      product.intendedFit === "slim" ? 2.5 : product.intendedFit === "oversized" ? 7.5 : 4.5;
+      product.intendedFit === "slim" ? 1.0 : product.intendedFit === "oversized" ? 4.0 : 2.0;
 
     let badge: FitBadge = "just_right";
-    if (waistEaseCm < -1.5 + stretchBuf) badge = "too_tight";
-    else if (waistEaseCm < 2.0 + stretchBuf) badge = "fitted_snug";
-    else if (waistEaseCm <= 7.5 + Math.max(0, stretchBuf)) badge = "just_right";
+    if (waistEaseCm < -2.0 + stretchBuf) badge = "too_tight";
+    else if (waistEaseCm < 0.0 + stretchBuf) badge = "fitted_snug";
+    else if (waistEaseCm <= 4.5 + Math.max(0, stretchBuf)) badge = "just_right";
     else badge = "relaxed_loose";
 
     const fitScore = Math.round(
@@ -164,19 +217,39 @@ function evaluateSingleSize(
   const chestEaseCm = Number((garmentChestCm - body.chestCircumferenceCm).toFixed(1));
   const shoulderEaseCm = Number((spec.shoulderCm - body.shoulderWidthCm).toFixed(1));
 
-  const badge = classifyBadge(chestEaseCm, shoulderEaseCm, product.fabricFeel.stretch);
-  const targetEase = getTargetEaseForCut(product.intendedFit);
-  const chestPenalty = Math.abs(chestEaseCm - targetEase) * 3.1;
-  const shoulderPenalty = shoulderEaseCm < -1.5 ? Math.abs(shoulderEaseCm) * 5.5 : Math.abs(shoulderEaseCm - 1.8) * 2.2;
-  const fitScore = Math.round(clamp(99 - chestPenalty - shoulderPenalty, 35, 99));
+  const targetEase = getTargetEaseForCategoryAndCut(product.category, product.intendedFit);
+  const targetShoulderEase = getTargetShoulderEase(product.category, product.intendedFit);
+  const targetLengthCm = getTargetTopLengthCm(product.category, body);
+  const badge = classifyBadge(chestEaseCm, shoulderEaseCm, product.fabricFeel.stretch, targetEase);
+  const chestPenalty = Math.abs(chestEaseCm - targetEase) * 2.8;
+  const shoulderPenalty =
+    shoulderEaseCm < -1.5
+      ? Math.abs(shoulderEaseCm) * 5.5
+      : Math.abs(shoulderEaseCm - targetShoulderEase) * 2.0;
+  // Penalize garments that run noticeably short for the shopper's height/torso (prevents pushing 176+ cm lean frames into short Size S)
+  const lengthDeltaCm = targetLengthCm !== null ? spec.lengthCm - targetLengthCm : 0;
+  const lengthPenalty =
+    targetLengthCm !== null
+      ? lengthDeltaCm < -1.5
+        ? Math.abs(lengthDeltaCm) * 2.8
+        : Math.max(0, lengthDeltaCm - 3.5) * 0.9
+      : 0;
+  const fitScore = Math.round(clamp(99 - chestPenalty - shoulderPenalty - lengthPenalty, 35, 99));
 
   const torsoNormSpan = Math.max(body.hipYNorm - body.shoulderYNorm, 0.14);
   const lengthRatio = spec.lengthCm / Math.max(body.torsoLengthCm, 38);
   const hemLineYNorm = Number(clamp(body.shoulderYNorm + lengthRatio * torsoNormSpan, 0.25, 0.96).toFixed(4));
   const hemPlacementLabel = describeHemPlacement(hemLineYNorm, body.hipYNorm, body.shoulderYNorm);
 
+  const idealShoulderMax = targetShoulderEase + 3.0;
   const shoulderStatus: FitBadge =
-    shoulderEaseCm < -1.5 ? "too_tight" : shoulderEaseCm < 1 ? "fitted_snug" : shoulderEaseCm <= 4.5 ? "just_right" : "relaxed_loose";
+    shoulderEaseCm < -1.5
+      ? "too_tight"
+      : shoulderEaseCm < Math.max(0.5, targetShoulderEase - 2.0)
+      ? "fitted_snug"
+      : shoulderEaseCm <= idealShoulderMax
+      ? "just_right"
+      : "relaxed_loose";
   const chestStatus = badge;
   const lengthStatus: FitBadge = hemLineYNorm < body.hipYNorm - 0.08 ? "fitted_snug" : "just_right";
 
@@ -188,9 +261,9 @@ function evaluateSingleSize(
       summary:
         shoulderEaseCm < -1.5
           ? `Narrow by ${Math.abs(shoulderEaseCm).toFixed(1)} cm`
-          : shoulderEaseCm <= 4.5
+          : shoulderEaseCm <= idealShoulderMax
           ? `Ideal (+${shoulderEaseCm.toFixed(1)} cm)`
-          : `Dropped shoulder (+${shoulderEaseCm.toFixed(1)} cm)`,
+          : `Relaxed drop (+${shoulderEaseCm.toFixed(1)} cm)`,
     },
     {
       zone: "chest",
@@ -283,10 +356,16 @@ export function evaluateProductFit(params: {
     XL: evaluateSingleSize("XL", body, product),
   };
 
-  // True base size: highest fitScore across all sizes matching garment's intended cut.
-  const trueBaseSize = SIZE_ORDER.slice().sort(
-    (a, b) => evaluations[b].fitScore - evaluations[a].fitScore
-  )[0];
+  // True base size: highest fitScore, tie-breaking clamped scores by closest chest/waist ease to target.
+  const targetEaseForTieBreak = getTargetEaseForCategoryAndCut(product.category, product.intendedFit);
+  const trueBaseSize = SIZE_ORDER.slice().sort((a, b) => {
+    const scoreDiff = evaluations[b].fitScore - evaluations[a].fitScore;
+    if (scoreDiff !== 0) return scoreDiff;
+    return (
+      Math.abs(evaluations[a].chestEaseCm - targetEaseForTieBreak) -
+      Math.abs(evaluations[b].chestEaseCm - targetEaseForTieBreak)
+    );
+  })[0];
 
   let recommendedSize: SizeCode = trueBaseSize;
   let adjustmentNote = `True Size ${trueBaseSize} gives the intended ${product.intendedFit} drape.`;
