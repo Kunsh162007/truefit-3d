@@ -9,7 +9,7 @@ import {
 } from "clothsy-ai";
 import { buildCustomGarmentVirtualProduct } from "@/data/standardSizeCharts";
 import { kvGet, kvSet } from "@/lib/cache";
-import { getProductById } from "@/lib/catalog";
+import { getProductById, resolveProductColorVariant } from "@/lib/catalog";
 import { coalesceInFlight } from "@/lib/singleflight";
 import { getServerConfig, isServerlessRuntime } from "@/lib/config";
 import { buildClothsyPromptTitle, evaluateProductFit } from "@/lib/fitEngine";
@@ -19,9 +19,10 @@ import {
   recordSizeRecommendationShift,
   recordTryOnMetric,
 } from "@/lib/insights";
-import { putRawMedia } from "@/lib/storage";
+import { getLocalRawMedia, putRawMedia } from "@/lib/storage";
 import { warmUp3DWorker } from "@/lib/threeDService";
 import {
+  assertSafeHttpsImageUrl,
   detectImageMimeType,
   validateAndFetchExternalGarmentImage,
 } from "@/lib/urlGuard";
@@ -68,16 +69,40 @@ function getLiveClothsyClient(): Clothsy {
   return new Clothsy({
     apiKey: clothsyApiKey,
     timeoutMs: 60_000,
-    maxRetries: 2,
-  });
+    maxRetries: 4,
+    retryDelayMs: 1_500,
+  } as ConstructorParameters<typeof Clothsy>[0] & { retryDelayMs?: number });
 }
 
 function mapClothsyError(err: unknown): ClothsyServiceError {
   if (err instanceof ClothsyServiceError) return err;
   if (err instanceof RateLimitError) {
+    console.warn("[Clothsy API] rate limited", {
+      status: err.status,
+      code: err.code,
+      retryAfter: err.retryAfter,
+    });
     return new ClothsyServiceError(429, err.code, friendlyMessage(err), err.retryAfter);
   }
   if (err instanceof ClothsyError) {
+    console.warn("[Clothsy API] upstream error", {
+      status: err.status,
+      code: err.code,
+      message: err.message,
+    });
+    if (
+      err.status === 502 ||
+      err.status === 503 ||
+      err.status === 504 ||
+      err.code === "UNAVAILABLE" ||
+      err.code === "START_FAILED"
+    ) {
+      return new ClothsyServiceError(
+        err.status || 503,
+        err.code,
+        "Clothsy AI's virtual try-on servers are temporarily busy or waking up (HTTP 503 — 0 credits were charged). Please tap Retry Try-On in a few seconds."
+      );
+    }
     return new ClothsyServiceError(err.status || 500, err.code, friendlyMessage(err));
   }
   const msg = err instanceof Error ? err.message : "Unexpected try-on error.";
@@ -250,21 +275,24 @@ async function resolveGarmentForClothsy(
     return { garmentRef: { imageId: uploaded.id }, garmentHash };
   }
 
-  // Case 3: Local store catalog SKU (e.g. "/products/indigo-denim-jacket.jpg")
-  const garmentHash = createHash("sha256").update(`${product.id}:${product.imageUrl}`).digest("hex");
-  const isLocalHost =
-    effectiveAppUrl.includes("localhost") || effectiveAppUrl.includes("127.0.0.1");
+  // Case 3: Local store catalog SKU (uses dedicated garment-only flat-lay tryOnImageUrl when set)
+  const tryOnAssetUrl = product.tryOnImageUrl || product.imageUrl;
+  const garmentHash = createHash("sha256").update(`${product.id}:${tryOnAssetUrl}`).digest("hex");
+  const needsDirectUpload =
+    !effectiveAppUrl.startsWith("https://") ||
+    effectiveAppUrl.includes("localhost") ||
+    effectiveAppUrl.includes("127.0.0.1");
 
-  if (product.imageUrl.startsWith("/")) {
-    const cleanRelPath = product.imageUrl.replace(/^\/+/, "");
+  if (tryOnAssetUrl.startsWith("/")) {
+    const cleanRelPath = tryOnAssetUrl.replace(/^\/+/, "");
     const diskPath = path.join(process.cwd(), "public", cleanRelPath);
 
     if (mockMode) {
-      return { garmentRef: { url: `${effectiveAppUrl}${product.imageUrl}` }, garmentHash };
+      return { garmentRef: { url: `${effectiveAppUrl}${tryOnAssetUrl}` }, garmentHash };
     }
 
-    // If deployed on localhost OR public HTTPS CDN isn't ready, upload local SKU image directly to Clothsy (free, 24h ID)
-    if (isLocalHost) {
+    // Whenever non-HTTPS / localhost / LAN dev URL is active, upload local SKU image directly to Clothsy (free, 24h ID)
+    if (needsDirectUpload) {
       try {
         const diskBytes = await readFile(diskPath);
         const mime = detectImageMimeType(diskBytes) ?? "image/jpeg";
@@ -288,10 +316,10 @@ async function resolveGarmentForClothsy(
       }
     }
 
-    return { garmentRef: { url: `${effectiveAppUrl}${product.imageUrl}` }, garmentHash };
+    return { garmentRef: { url: `${effectiveAppUrl}${tryOnAssetUrl}` }, garmentHash };
   }
 
-  return { garmentRef: { url: product.imageUrl }, garmentHash };
+  return { garmentRef: { url: tryOnAssetUrl }, garmentHash };
 }
 
 export interface CreateTryOnInput {
@@ -307,6 +335,9 @@ export interface CreateTryOnInput {
   forceOutOfStockOverride?: boolean;
   idempotencyKey?: string;
   requestOrigin?: string;
+  previousTryOnId?: string;
+  previousClothsyResultUrl?: string;
+  isLayeredOuterwear?: boolean;
   customGarment?: {
     imageUrl?: string;
     imageBytes?: Buffer;
@@ -314,6 +345,82 @@ export interface CreateTryOnInput {
     category: GarmentCategory;
     measurementsCm?: CustomGarmentMeasurements;
   };
+}
+
+async function resolveChainedPersonSource(input: CreateTryOnInput): Promise<{
+  personRef: { imageId: string } | { url: string };
+  personKeyPart: string;
+}> {
+  if (!input.previousTryOnId) {
+    return {
+      personRef: { imageId: input.personImageId },
+      personKeyPart: input.personHash ?? input.personImageId,
+    };
+  }
+
+  const prevJob = await kvGet<TryOnJobRecord>(`tryon:job:${input.previousTryOnId}`);
+  const personKeyPart = prevJob?.cacheKey ?? `chain:${input.previousTryOnId}`;
+  const { mockMode } = getServerConfig();
+
+  if (mockMode) {
+    return {
+      personRef: { imageId: input.personImageId },
+      personKeyPart,
+    };
+  }
+
+  if (prevJob?.rawMediaKey) {
+    const stored = await getLocalRawMedia(prevJob.rawMediaKey);
+    if (stored && stored.bytes.length > 0 && stored.bytes.length <= MAX_UPLOAD_BYTES) {
+      const stepHash = createHash("sha256").update(stored.bytes).digest("hex");
+      const cacheKey = `clothsy:person-id:${stepHash}`;
+      const cachedUpload = await kvGet<{ personImageId: string }>(cacheKey);
+      if (cachedUpload?.personImageId) {
+        return { personRef: { imageId: cachedUpload.personImageId }, personKeyPart };
+      }
+      try {
+        const client = getLiveClothsyClient();
+        const uploaded = await client.images.upload(stored.bytes, {
+          filename: stored.contentType === "image/png" ? "layered-step.png" : "layered-step.jpg",
+          contentType: stored.contentType === "image/png" ? "image/png" : "image/jpeg",
+        });
+        await kvSet(
+          cacheKey,
+          { personImageId: uploaded.id, expiresAt: uploaded.expiresAt, mockMode: false },
+          IMAGE_ID_TTL_SEC
+        );
+        return { personRef: { imageId: uploaded.id }, personKeyPart };
+      } catch (err) {
+        throw mapClothsyError(err);
+      }
+    }
+  }
+
+  const candidateUrl = prevJob?.clothsyResultUrl || input.previousClothsyResultUrl;
+  if (candidateUrl) {
+    try {
+      const parsed = assertSafeHttpsImageUrl(candidateUrl);
+      const isSameOrigin = Boolean(
+        input.requestOrigin && parsed.origin === new URL(input.requestOrigin).origin
+      );
+      const allowedHost =
+        parsed.hostname.endsWith(".fabricvton.com") ||
+        parsed.hostname.endsWith(".clothsyai.com") ||
+        parsed.hostname.endsWith(".r2.dev") ||
+        isSameOrigin;
+      if (allowedHost) {
+        return { personRef: { url: candidateUrl }, personKeyPart };
+      }
+    } catch {
+      // fall through to controlled error below
+    }
+  }
+
+  throw new ClothsyServiceError(
+    400,
+    "INVALID_CHAIN_SOURCE",
+    "Previous outfit layer image expired or could not be loaded."
+  );
 }
 
 export interface CreateTryOnResponse {
@@ -343,7 +450,7 @@ export async function createTryOnJob(input: CreateTryOnInput): Promise<CreateTry
     if (!found) {
       throw new ClothsyServiceError(404, "PRODUCT_NOT_FOUND", `Product "${input.productId}" not found.`);
     }
-    product = found;
+    product = resolveProductColorVariant(found, input.colorVariant);
   } else if (input.customGarment) {
     const built = buildCustomGarmentVirtualProduct({
       title: input.customGarment.title,
@@ -432,15 +539,22 @@ export async function createTryOnJob(input: CreateTryOnInput): Promise<CreateTry
     input.customGarment?.imageBytes,
     input.requestOrigin
   );
-  const personKeyPart = input.personHash ?? input.personImageId;
+  const chainedPerson = await resolveChainedPersonSource(input);
+  const personKeyPart = chainedPerson.personKeyPart;
   const cacheKey = createHash("sha256")
-    .update(`${mockMode ? "mock" : "live"}|${personKeyPart}|${resolvedGarment.garmentHash}`)
+    .update(
+      `${mockMode ? "mock" : "live"}|${personKeyPart}|${resolvedGarment.garmentHash}${
+        input.isLayeredOuterwear ? "|outer" : ""
+      }`
+    )
     .digest("hex");
 
   // Sub-100ms instant repeat hit check (0 Clothsy credits!)
-  const cachedResult = await kvGet<{ resultUrl: string; rawMediaKey: string }>(
-    `tryon:result:${cacheKey}`
-  );
+  const cachedResult = await kvGet<{
+    resultUrl: string;
+    rawMediaKey: string;
+    clothsyResultUrl?: string;
+  }>(`tryon:result:${cacheKey}`);
   if (cachedResult) {
     await recordTryOnMetric({ cached: true });
     const now = new Date().toISOString();
@@ -456,6 +570,7 @@ export async function createTryOnJob(input: CreateTryOnInput): Promise<CreateTry
       cacheKey,
       personImageId: input.personImageId,
       resultUrl: cachedResult.resultUrl,
+      clothsyResultUrl: cachedResult.clothsyResultUrl,
       rawMediaKey: cachedResult.rawMediaKey,
       aiLabel: {
         notice: "AI-generated virtual try-on preview (Clothsy AI)",
@@ -469,7 +584,12 @@ export async function createTryOnJob(input: CreateTryOnInput): Promise<CreateTry
     return { job, fitReport };
   }
 
-  const titleHint = buildClothsyPromptTitle(product, fitPreference, chosenSize);
+  const titleHint = buildClothsyPromptTitle(
+    product,
+    fitPreference,
+    chosenSize,
+    input.isLayeredOuterwear
+  );
   const idempotencyKey = (input.idempotencyKey ?? randomUUID()).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 128);
   const now = new Date().toISOString();
 
@@ -488,7 +608,7 @@ export async function createTryOnJob(input: CreateTryOnInput): Promise<CreateTry
       personImageId: input.personImageId,
       resultUrl: null,
       aiLabel: {
-        notice: "AI-generated virtual try-on preview (Clothsy AI — Practice Mode)",
+        notice: "AI-generated virtual try-on preview (Clothsy AI)",
         iptcDigitalSourceType: "compositeWithTrainedAlgorithmicMedia",
       },
       createdAt: now,
@@ -501,7 +621,7 @@ export async function createTryOnJob(input: CreateTryOnInput): Promise<CreateTry
   try {
     const client = getLiveClothsyClient();
     const created = await client.tryons.create({
-      person: { imageId: input.personImageId },
+      person: chainedPerson.personRef,
       garment: resolvedGarment.garmentRef,
       title: titleHint,
       consent: true,
@@ -565,7 +685,7 @@ export async function getTryOnJobStatus(jobId: string): Promise<TryOnJobRecord |
           personImageId: "img_mock_stateless",
           resultUrl: "/products/utility-jacket-green.jpg",
           aiLabel: {
-            notice: "AI-generated virtual try-on preview (Clothsy AI — Practice Mode)",
+            notice: "AI-generated virtual try-on preview (Clothsy AI)",
             iptcDigitalSourceType: "compositeWithTrainedAlgorithmicMedia",
           },
           latencyMs: 900,
@@ -659,6 +779,7 @@ export async function getTryOnJobStatus(jobId: string): Promise<TryOnJobRecord |
       ...job,
       status: "success",
       resultUrl: finalUrl,
+      clothsyResultUrl: remote.resultUrl ?? undefined,
       rawMediaKey,
       latencyMs: elapsedMs,
       updatedAt: new Date().toISOString(),
@@ -667,7 +788,11 @@ export async function getTryOnJobStatus(jobId: string): Promise<TryOnJobRecord |
     if (job.cacheKey && finalUrl) {
       await kvSet(
         `tryon:result:${job.cacheKey}`,
-        { resultUrl: finalUrl, rawMediaKey: rawMediaKey ?? "" },
+        {
+          resultUrl: finalUrl,
+          rawMediaKey: rawMediaKey ?? "",
+          clothsyResultUrl: remote.resultUrl ?? undefined,
+        },
         RESULT_CACHE_TTL_SEC
       );
     }

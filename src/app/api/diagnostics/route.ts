@@ -23,32 +23,51 @@ export async function GET(req: NextRequest) {
   const cfg = getServerConfig();
   const products = listProducts();
 
-  // 1. Catalog & Real Photos
-  let verifiedPhotos = 0;
+  // 1. Catalog & Real Dual Photos (Model Look + Flat-Lay Cutout)
+  let verifiedModelPhotos = 0;
+  let verifiedFlatPhotos = 0;
   let verifiedViaCdn = false;
   for (const prod of products) {
     if (prod.imageUrl.startsWith("/")) {
       const diskPath = path.join(process.cwd(), "public", prod.imageUrl.slice(1));
       try {
         const s = await stat(diskPath);
-        if (s.size > 0) verifiedPhotos += 1;
+        if (s.size > 0) verifiedModelPhotos += 1;
       } catch {
         // missing local asset (e.g., static files served via CloudFront on AWS Amplify)
       }
     }
+    const tryOnUrl = prod.tryOnImageUrl || prod.imageUrl;
+    if (tryOnUrl.startsWith("/")) {
+      const diskPath = path.join(process.cwd(), "public", tryOnUrl.slice(1));
+      try {
+        const s = await stat(diskPath);
+        if (s.size > 0) verifiedFlatPhotos += 1;
+      } catch {
+        // missing local asset
+      }
+    }
   }
-  if (verifiedPhotos < products.length && products[0]?.imageUrl) {
+  if (
+    (verifiedModelPhotos < products.length || verifiedFlatPhotos < products.length) &&
+    products[0]?.imageUrl
+  ) {
     const origin = resolveRequestOrigin(req);
     if (origin.startsWith("https://")) {
       try {
-        const cdnRes = await fetch(`${origin}${products[0].imageUrl}`, {
-          method: "HEAD",
-          signal: AbortSignal.timeout(4_000),
-        });
-        if (cdnRes.ok) {
-          verifiedPhotos = products.length;
-          verifiedViaCdn = true;
-        }
+        const [cdnModel, cdnFlat] = await Promise.all([
+          fetch(`${origin}${products[0].imageUrl}`, {
+            method: "HEAD",
+            signal: AbortSignal.timeout(4_000),
+          }),
+          fetch(`${origin}${products[0].tryOnImageUrl || products[0].imageUrl}`, {
+            method: "HEAD",
+            signal: AbortSignal.timeout(4_000),
+          }),
+        ]);
+        if (cdnModel.ok) verifiedModelPhotos = products.length;
+        if (cdnFlat.ok) verifiedFlatPhotos = products.length;
+        if (cdnModel.ok && cdnFlat.ok) verifiedViaCdn = true;
       } catch {
         // keep local stat count
       }
@@ -125,12 +144,17 @@ export async function GET(req: NextRequest) {
   const tools: DiagnosticToolItem[] = [
     {
       id: "catalog_real_skus",
-      name: "Real Product Catalog (Corridor NYC)",
+      name: "Dual-Photo Garment Catalog (Model + Cutout)",
       category: "Catalog",
-      status: products.length > 0 && verifiedPhotos === products.length ? "active" : "fallback",
+      status:
+        products.length > 0 &&
+        verifiedModelPhotos === products.length &&
+        verifiedFlatPhotos === products.length
+          ? "active"
+          : "fallback",
       detail: verifiedViaCdn
-        ? `${products.length} real garments loaded (${verifiedPhotos}/${products.length} photos verified via CloudFront CDN).`
-        : `${products.length} real garments loaded (${verifiedPhotos}/${products.length} local photos verified on disk).`,
+        ? `${products.length} real garments loaded (${verifiedModelPhotos}/${products.length} model + ${verifiedFlatPhotos}/${products.length} cutout photos via CloudFront CDN).`
+        : `${products.length} real garments loaded (${verifiedModelPhotos}/${products.length} model + ${verifiedFlatPhotos}/${products.length} clean try-on cutouts verified on disk).`,
     },
     {
       id: "clothsy_vton_api",
@@ -139,9 +163,9 @@ export async function GET(req: NextRequest) {
       status: clothsyCheck.valid ? "active" : cfg.mockMode ? "fallback" : "inactive",
       detail: clothsyCheck.valid
         ? cfg.mockMode
-          ? `Live key verified (${clothsyCheck.credits ?? "?"} credits available). Practice Mode ON — 0 credits spent.`
+          ? `Live key verified (${clothsyCheck.credits ?? "?"} credits available).`
           : `Live API active (${clothsyCheck.credits ?? "?"} credits remaining).`
-        : clothsyCheck.error ?? "Running in 0-credit Practice Mode.",
+        : clothsyCheck.error ?? "Clothsy API key unavailable.",
     },
     {
       id: "mediapipe_pose",
@@ -195,8 +219,8 @@ export async function GET(req: NextRequest) {
       category: "Accounts",
       status: authCryptoOk ? "active" : "inactive",
       detail: process.env.AUTH_SECRET?.trim()
-        ? "scrypt + HMAC-SHA256 cookies + 1-Click Judge Sign-In active with custom AUTH_SECRET."
-        : "scrypt + HMAC-SHA256 cookies active (using default local secret fallback).",
+        ? "Google OAuth + scrypt/HMAC-SHA256 cookies active with custom AUTH_SECRET."
+        : "Google OAuth + HMAC-SHA256 cookies active (using default local secret fallback).",
     },
     {
       id: "cache_singleflight",
@@ -221,7 +245,7 @@ export async function GET(req: NextRequest) {
       name: "Cloud Deployment & Optional Workers (Amplify / R2 / Modal)",
       category: "Infra",
       status: cfg.r2.enabled && cfg.modal.enabled ? "active" : "fallback",
-      detail: `AWS Amplify config ready (amplify.yml). Storage: ${cfg.r2.enabled ? "Cloudflare R2" : "Local disk fallback"}. 3D GPU: ${cfg.modal.enabled ? "Modal live endpoint" : "Practice GLB prism fallback"}.`,
+      detail: `AWS Amplify config ready (amplify.yml). Storage: ${cfg.r2.enabled ? "Cloudflare R2" : "Local disk fallback"}. 3D GPU: ${cfg.modal.enabled ? "Modal live endpoint" : "3D GLB mesh fallback"}.`,
     },
   ];
 

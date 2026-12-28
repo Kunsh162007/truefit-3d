@@ -1,5 +1,9 @@
 import imageCompression from "browser-image-compression";
-import { extractBodyMeasurements, validateStandingPhoto } from "@/lib/bodyMath";
+import {
+  extractBodyMeasurements,
+  remapLandmarksToCrop,
+  validateStandingPhoto,
+} from "@/lib/bodyMath";
 import {
   BodyMeasurementsCm,
   CropRectNormalized,
@@ -19,6 +23,11 @@ export interface PreparedStandingPhoto {
   body: BodyMeasurementsCm | null;
   usedLiveMediaPipe: boolean;
   usedDepthAnything: boolean;
+  preprocessingSummary: {
+    cropped: boolean;
+    backgroundRemoved: boolean;
+    lightingEnhanced: boolean;
+  };
 }
 
 const MEDIAPIPE_WASM_ROOT =
@@ -252,48 +261,147 @@ function buildFallbackLandmarks(width: number, height: number): PoseLandmark[] {
   return arr;
 }
 
-function applyCanvasCropAndWhiteBalance(
+async function preprocessStandingPhotoOnCanvas(
   img: HTMLImageElement,
-  cropRect: CropRectNormalized | null,
-  wb: { r: number; g: number; b: number } | null
-): Promise<File> {
-  return new Promise((resolve, reject) => {
-    const sx = cropRect ? Math.max(0, Math.floor(cropRect.x * img.width)) : 0;
-    const sy = cropRect ? Math.max(0, Math.floor(cropRect.y * img.height)) : 0;
-    const sw = cropRect
-      ? Math.min(img.width - sx, Math.floor(cropRect.width * img.width))
-      : img.width;
-    const sh = cropRect
-      ? Math.min(img.height - sy, Math.floor(cropRect.height * img.height))
-      : img.height;
+  opts: {
+    cropRect: CropRectNormalized | null;
+    wb: { r: number; g: number; b: number } | null;
+    meanLuma: number;
+    removeBackground: boolean;
+  }
+): Promise<{
+  file: File;
+  backgroundRemoved: boolean;
+  lightingEnhanced: boolean;
+}> {
+  const { cropRect, wb, meanLuma, removeBackground } = opts;
+  const sx = cropRect ? Math.max(0, Math.floor(cropRect.x * img.width)) : 0;
+  const sy = cropRect ? Math.max(0, Math.floor(cropRect.y * img.height)) : 0;
+  const sw = cropRect
+    ? Math.min(img.width - sx, Math.floor(cropRect.width * img.width))
+    : img.width;
+  const sh = cropRect
+    ? Math.min(img.height - sy, Math.floor(cropRect.height * img.height))
+    : img.height;
 
-    const maxEdge = 1500;
-    const scale = Math.min(1, maxEdge / Math.max(sw, sh, 1));
-    const dw = Math.max(360, Math.round(sw * scale));
-    const dh = Math.max(520, Math.round(sh * scale));
+  const maxEdge = 1500;
+  const scale = Math.min(1, maxEdge / Math.max(sw, sh, 1));
+  const dw = Math.max(1, Math.round(sw * scale));
+  const dh = Math.max(1, Math.round(sh * scale));
 
-    const canvas = document.createElement("canvas");
-    canvas.width = dw;
-    canvas.height = dh;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      reject(new Error("Canvas unavailable."));
-      return;
-    }
+  const canvas = document.createElement("canvas");
+  canvas.width = dw;
+  canvas.height = dh;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Canvas unavailable.");
+  }
 
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
 
-    if (wb) {
-      const imgData = ctx.getImageData(0, 0, dw, dh);
-      const px = imgData.data;
-      for (let i = 0; i < px.length; i += 4) {
-        px[i] = Math.min(255, Math.round(px[i] * wb.r));
-        px[i + 1] = Math.min(255, Math.round(px[i + 1] * wb.g));
-        px[i + 2] = Math.min(255, Math.round(px[i + 2] * wb.b));
+  // 1) Optional MediaPipe SelfieMulticlass background removal onto a clean studio backdrop (#f3f4f6)
+  let fgAlphaMask: Float32Array | null = null;
+  let maskW = 0;
+  let maskH = 0;
+  let backgroundRemoved = false;
+
+  if (removeBackground) {
+    try {
+      const segmenter = await getSingletonImageSegmenter();
+      const seg = segmenter.segment(canvas);
+      if (seg.categoryMask) {
+        maskW = seg.categoryMask.width;
+        maskH = seg.categoryMask.height;
+        const rawMask = seg.categoryMask.getAsUint8Array();
+        const total = maskW * maskH;
+        let fgCount = 0;
+        for (let i = 0; i < total; i += 1) {
+          if (rawMask[i] !== 0) fgCount += 1;
+        }
+        const fgFrac = total > 0 ? fgCount / total : 0;
+        if (fgFrac >= 0.12 && fgFrac <= 0.92) {
+          // 3x3 box-smoothed foreground alpha for natural hair/shoulder transitions
+          const smooth = new Float32Array(total);
+          for (let my = 0; my < maskH; my += 1) {
+            for (let mx = 0; mx < maskW; mx += 1) {
+              let sum = 0;
+              let cnt = 0;
+              for (let dy = -1; dy <= 1; dy += 1) {
+                const ny = my + dy;
+                if (ny < 0 || ny >= maskH) continue;
+                for (let dx = -1; dx <= 1; dx += 1) {
+                  const nx = mx + dx;
+                  if (nx < 0 || nx >= maskW) continue;
+                  sum += rawMask[ny * maskW + nx] !== 0 ? 1 : 0;
+                  cnt += 1;
+                }
+              }
+              smooth[my * maskW + mx] = cnt > 0 ? sum / cnt : 1;
+            }
+          }
+          fgAlphaMask = smooth;
+          backgroundRemoved = true;
+        }
       }
-      ctx.putImageData(imgData, 0, 0);
+      seg.close();
+    } catch {
+      imageSegmenterPromise = null;
+      fgAlphaMask = null;
+      backgroundRemoved = false;
     }
+  }
 
+  // 2) White-balance + gentle exposure/contrast enhancement + studio background composite
+  const exposureGain = meanLuma < 112 ? Math.min(1.18, 118 / Math.max(meanLuma, 55)) : 1;
+  const rGain = (wb?.r ?? 1) * exposureGain;
+  const gGain = (wb?.g ?? 1) * exposureGain;
+  const bGain = (wb?.b ?? 1) * exposureGain;
+  const contrast = 1.04;
+  const studioR = 243;
+  const studioG = 244;
+  const studioB = 246;
+
+  const imgData = ctx.getImageData(0, 0, dw, dh);
+  const px = imgData.data;
+
+  for (let y = 0; y < dh; y += 1) {
+    const fy = fgAlphaMask && maskH > 1 ? (y / (dh - 1 || 1)) * (maskH - 1) : 0;
+    const my0 = Math.floor(fy);
+    const my1 = Math.min(maskH - 1, my0 + 1);
+    const ty = fy - my0;
+
+    for (let x = 0; x < dw; x += 1) {
+      const idx = (y * dw + x) * 4;
+      const er = Math.min(255, Math.max(0, Math.round((px[idx] * rGain - 128) * contrast + 128)));
+      const eg = Math.min(255, Math.max(0, Math.round((px[idx + 1] * gGain - 128) * contrast + 128)));
+      const eb = Math.min(255, Math.max(0, Math.round((px[idx + 2] * bGain - 128) * contrast + 128)));
+
+      if (fgAlphaMask && maskW > 0 && maskH > 0) {
+        const fx = maskW > 1 ? (x / (dw - 1 || 1)) * (maskW - 1) : 0;
+        const mx0 = Math.floor(fx);
+        const mx1 = Math.min(maskW - 1, mx0 + 1);
+        const tx = fx - mx0;
+
+        const a00 = fgAlphaMask[my0 * maskW + mx0];
+        const a10 = fgAlphaMask[my0 * maskW + mx1];
+        const a01 = fgAlphaMask[my1 * maskW + mx0];
+        const a11 = fgAlphaMask[my1 * maskW + mx1];
+        const alpha =
+          (a00 * (1 - tx) + a10 * tx) * (1 - ty) + (a01 * (1 - tx) + a11 * tx) * ty;
+
+        px[idx] = Math.round(er * alpha + studioR * (1 - alpha));
+        px[idx + 1] = Math.round(eg * alpha + studioG * (1 - alpha));
+        px[idx + 2] = Math.round(eb * alpha + studioB * (1 - alpha));
+      } else {
+        px[idx] = er;
+        px[idx + 1] = eg;
+        px[idx + 2] = eb;
+      }
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+
+  const file = await new Promise<File>((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
         if (!blob) {
@@ -303,19 +411,28 @@ function applyCanvasCropAndWhiteBalance(
         resolve(new File([blob], "shopper-standing.jpg", { type: "image/jpeg" }));
       },
       "image/jpeg",
-      0.88
+      0.9
     );
   });
+
+  return {
+    file,
+    backgroundRemoved,
+    lightingEnhanced: true,
+  };
 }
 
 /**
  * Runs 1) client JPEG shrink, 2) MediaPipe 33-landmark pose check + Selfie Blocker,
- * 3) auto-crop + warm indoor white-balance fix, and 4) real cm body extraction.
+ * 3) smart head-to-toe crop + studio background removal + lighting/white-balance enhance,
+ * and 4) real cm body extraction — 100% locally in the browser before sending to Clothsy AI.
  */
 export async function prepareStandingPhotoInBrowser(
   rawFile: File,
-  heightCm: number
+  heightCm: number,
+  options?: { removeBackground?: boolean }
 ): Promise<PreparedStandingPhoto> {
+  const removeBackground = options?.removeBackground ?? true;
   const compressed = await imageCompression(rawFile, {
     maxSizeMB: 3.4,
     maxWidthOrHeight: 1600,
@@ -381,23 +498,48 @@ export async function prepareStandingPhotoInBrowser(
       body: null,
       usedLiveMediaPipe,
       usedDepthAnything: false,
+      preprocessingSummary: {
+        cropped: false,
+        backgroundRemoved: false,
+        lightingEnhanced: false,
+      },
     };
   }
 
-  // Apply gentle white-balance & clean crop before uploading to Clothsy
-  const processedFile = await applyCanvasCropAndWhiteBalance(
-    img,
-    validation.autoCropRect,
-    validation.whiteBalanceGains
-  ).catch(() => compressed);
+  // Apply smart head-to-toe crop, studio background removal, and lighting/white-balance enhancement locally
+  let cropApplied = Boolean(validation.autoCropRect);
+  let backgroundRemoved = false;
+  let lightingEnhanced = false;
+  let processedFile = compressed;
+
+  try {
+    const preprocessed = await preprocessStandingPhotoOnCanvas(img, {
+      cropRect: validation.autoCropRect,
+      wb: validation.whiteBalanceGains,
+      meanLuma,
+      removeBackground,
+    });
+    processedFile = preprocessed.file;
+    backgroundRemoved = preprocessed.backgroundRemoved;
+    lightingEnhanced = preprocessed.lightingEnhanced;
+  } catch {
+    cropApplied = false;
+    backgroundRemoved = false;
+    lightingEnhanced = false;
+    processedFile = compressed;
+  }
 
   const finalUrl = await fileToDataUrl(processedFile);
   const finalImg = await loadImageFromUrl(finalUrl);
 
-  const ls = landmarks[11];
-  const rs = landmarks[12];
-  const lh = landmarks[23];
-  const rh = landmarks[24];
+  const effectiveLandmarks = cropApplied
+    ? remapLandmarksToCrop(landmarks, validation.autoCropRect)
+    : landmarks;
+
+  const ls = effectiveLandmarks[11];
+  const rs = effectiveLandmarks[12];
+  const lh = effectiveLandmarks[23];
+  const rh = effectiveLandmarks[24];
   const shoulderYNorm = ls && rs ? (ls.y + rs.y) / 2 : 0.22;
   const hipYNorm = lh && rh ? (lh.y + rh.y) / 2 : 0.56;
 
@@ -405,8 +547,10 @@ export async function prepareStandingPhotoInBrowser(
 
   const body = extractBodyMeasurements({
     heightCm,
-    landmarks,
+    landmarks: effectiveLandmarks,
     worldLandmarks,
+    imageWidth: finalImg.width,
+    imageHeight: finalImg.height,
     depthRatios: depthRatios ?? undefined,
   });
 
@@ -422,6 +566,11 @@ export async function prepareStandingPhotoInBrowser(
     body,
     usedLiveMediaPipe,
     usedDepthAnything: Boolean(depthRatios),
+    preprocessingSummary: {
+      cropped: cropApplied,
+      backgroundRemoved,
+      lightingEnhanced,
+    },
   };
 }
 
@@ -434,7 +583,9 @@ export async function recolorUpperGarmentOnCanvas(params: {
   targetHex: string;
   hipYNorm?: number;
   shoulderYNorm?: number;
+  region?: "upper" | "lower";
 }): Promise<string> {
+  const isLower = params.region === "lower";
   const img = await loadImageFromUrl(params.sourceImageUrl);
   const canvas = document.createElement("canvas");
   canvas.width = img.width;
@@ -468,13 +619,14 @@ export async function recolorUpperGarmentOnCanvas(params: {
   }
 
   const hipCutoffY = Math.round((params.hipYNorm ?? 0.62) * canvas.height);
+  const lowerStartY = Math.max(0, Math.round(((params.hipYNorm ?? 0.54) - 0.03) * canvas.height));
   const topCutoffY = Math.round((params.shoulderYNorm ?? 0.22) * canvas.height);
   const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const data = imgData.data;
 
   if (categoryMask && maskW > 0 && maskH > 0) {
     for (let y = 0; y < canvas.height; y += 1) {
-      if (y > hipCutoffY) continue;
+      if (isLower ? y < lowerStartY : y > hipCutoffY) continue;
       const my = Math.min(maskH - 1, Math.floor((y / canvas.height) * maskH));
       for (let x = 0; x < canvas.width; x += 1) {
         const mx = Math.min(maskW - 1, Math.floor((x / canvas.width) * maskW));
@@ -489,10 +641,12 @@ export async function recolorUpperGarmentOnCanvas(params: {
       }
     }
   } else {
-    // Soft torso-box multiply/overlay tint when segmenter CDN model isn't cached offline
+    // Soft torso/leg-box multiply/overlay tint when segmenter CDN model isn't cached offline
     const leftX = Math.round(canvas.width * 0.25);
     const rightX = Math.round(canvas.width * 0.75);
-    for (let y = topCutoffY; y < hipCutoffY; y += 1) {
+    const startY = isLower ? lowerStartY : topCutoffY;
+    const endY = isLower ? Math.round(canvas.height * 0.94) : hipCutoffY;
+    for (let y = startY; y < endY; y += 1) {
       for (let x = leftX; x < rightX; x += 1) {
         const idx = (y * canvas.width + x) * 4;
         data[idx] = Math.min(255, Math.round(data[idx] * 0.58 + tr * 0.42));
@@ -515,6 +669,10 @@ export async function renderPracticeCompositePreview(params: {
   garmentImageUrl: string;
   shoulderYNorm?: number;
   hemLineYNorm?: number;
+  torsoCenterXNorm?: number;
+  isBottomGarment?: boolean;
+  hipYNorm?: number;
+  widthScale?: number;
 }): Promise<string> {
   try {
     const [personImg, garmentImg] = await Promise.all([
@@ -529,12 +687,89 @@ export async function renderPracticeCompositePreview(params: {
 
     ctx.drawImage(personImg, 0, 0);
 
-    const topY = Math.max(0, Math.round(((params.shoulderYNorm ?? 0.25) - 0.04) * canvas.height));
-    const botY = Math.min(canvas.height, Math.round((params.hemLineYNorm ?? 0.62) * canvas.height));
+    const topY = params.isBottomGarment
+      ? Math.max(0, Math.round(((params.hipYNorm ?? 0.53) - 0.03) * canvas.height))
+      : Math.max(0, Math.round(((params.shoulderYNorm ?? 0.25) - 0.04) * canvas.height));
+    const botY = params.isBottomGarment
+      ? Math.min(canvas.height, Math.round((params.hemLineYNorm ?? 0.91) * canvas.height))
+      : Math.min(canvas.height, Math.round((params.hemLineYNorm ?? 0.62) * canvas.height));
     const drawH = Math.max(120, botY - topY);
-    const drawW = Math.round(drawH * (garmentImg.width / Math.max(garmentImg.height, 1)));
-    const drawX = Math.round((canvas.width - drawW) / 2);
+    const centerX = (params.torsoCenterXNorm ?? 0.5) * canvas.width;
 
+    // Extract clean studio cutout when garmentImg has a uniform light studio backdrop
+    const maxGHeight = 520;
+    const gScale = garmentImg.height > maxGHeight ? maxGHeight / garmentImg.height : 1;
+    const gW = Math.max(1, Math.round(garmentImg.width * gScale));
+    const gH = Math.max(1, Math.round(garmentImg.height * gScale));
+    const offscreen = document.createElement("canvas");
+    offscreen.width = gW;
+    offscreen.height = gH;
+    const octx = offscreen.getContext("2d");
+
+    if (octx && gW >= 16 && gH >= 16) {
+      octx.drawImage(garmentImg, 0, 0, gW, gH);
+      const imgData = octx.getImageData(0, 0, gW, gH);
+      const px = imgData.data;
+      const sampleAt = (sx: number, sy: number) => {
+        const idx = (sy * gW + sx) * 4;
+        return [px[idx], px[idx + 1], px[idx + 2]] as const;
+      };
+      const corners = [
+        sampleAt(2, 2),
+        sampleAt(gW - 3, 2),
+        sampleAt(2, gH - 3),
+        sampleAt(gW - 3, gH - 3),
+      ];
+      const bgR = corners.reduce((s, c) => s + c[0], 0) / 4;
+      const bgG = corners.reduce((s, c) => s + c[1], 0) / 4;
+      const bgB = corners.reduce((s, c) => s + c[2], 0) / 4;
+      const cornerSpread = Math.max(
+        ...corners.map((c) => Math.hypot(c[0] - bgR, c[1] - bgG, c[2] - bgB))
+      );
+      const bgLuma = (bgR + bgG + bgB) / 3;
+
+      if (cornerSpread < 28 && bgLuma > 180) {
+        let minX = gW;
+        let minY = gH;
+        let maxX = 0;
+        let maxY = 0;
+        for (let y = 0; y < gH; y += 1) {
+          for (let x = 0; x < gW; x += 1) {
+            const idx = (y * gW + x) * 4;
+            const d = Math.hypot(px[idx] - bgR, px[idx + 1] - bgG, px[idx + 2] - bgB);
+            if (d < 15) {
+              px[idx + 3] = 0;
+            } else if (d < 32) {
+              px[idx + 3] = Math.round(((d - 15) / 17) * 255);
+            } else {
+              px[idx + 3] = 255;
+            }
+            if (px[idx + 3] > 40) {
+              if (x < minX) minX = x;
+              if (y < minY) minY = y;
+              if (x > maxX) maxX = x;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+        if (maxX > minX + 10 && maxY > minY + 10) {
+          octx.putImageData(imgData, 0, 0);
+          const cropW = maxX - minX + 1;
+          const cropH = maxY - minY + 1;
+          const drawW = Math.round(drawH * (cropW / cropH) * (params.widthScale ?? 1));
+          const drawX = Math.round(centerX - drawW / 2);
+          ctx.save();
+          ctx.globalAlpha = 0.95;
+          ctx.globalCompositeOperation = "source-over";
+          ctx.drawImage(offscreen, minX, minY, cropW, cropH, drawX, topY, drawW, drawH);
+          ctx.restore();
+          return canvas.toDataURL("image/jpeg", 0.9);
+        }
+      }
+    }
+
+    const drawW = Math.round(drawH * (garmentImg.width / Math.max(garmentImg.height, 1)) * (params.widthScale ?? 1));
+    const drawX = Math.round(centerX - drawW / 2);
     ctx.save();
     ctx.globalAlpha = 0.86;
     ctx.globalCompositeOperation = "multiply";

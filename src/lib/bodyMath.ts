@@ -9,6 +9,10 @@ import {
 
 const LM = {
   NOSE: 0,
+  LEFT_EYE: 2,
+  RIGHT_EYE: 5,
+  LEFT_EAR: 7,
+  RIGHT_EAR: 8,
   LEFT_SHOULDER: 11,
   RIGHT_SHOULDER: 12,
   LEFT_ELBOW: 13,
@@ -21,6 +25,10 @@ const LM = {
   RIGHT_KNEE: 26,
   LEFT_ANKLE: 27,
   RIGHT_ANKLE: 28,
+  LEFT_HEEL: 29,
+  RIGHT_HEEL: 30,
+  LEFT_FOOT_INDEX: 31,
+  RIGHT_FOOT_INDEX: 32,
 } as const;
 
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
@@ -166,20 +174,29 @@ export function validateStandingPhoto(input: PhotoValidationInput): PhotoValidat
 
   const hipsInsideFrame =
     lh !== null && rh !== null && lh.y >= 0.05 && lh.y <= 0.985 && rh.y >= 0.05 && rh.y <= 0.985;
+  const lowerBodyVisible =
+    isVisible(getLm(input.landmarks, LM.LEFT_KNEE), 0.4) ||
+    isVisible(getLm(input.landmarks, LM.RIGHT_KNEE), 0.4) ||
+    isVisible(la, 0.35) ||
+    isVisible(ra, 0.35);
 
-  // Hard Selfie Blocker: catches close-up face/chest selfies before Clothsy spends 1 credit.
+  // Hard Selfie Blocker: catches close-up face/chest selfies before Clothsy spends 1 credit,
+  // while still allowing valid full-body photos taken from further back in a room.
   if (
     !shouldersVisible ||
     !hipsVisible ||
     !hipsInsideFrame ||
-    torsoSpanY < 0.16 ||
-    headToShoulderY > 0.34
+    headToShoulderY > 0.34 ||
+    (!lowerBodyVisible && torsoSpanY < 0.14) ||
+    torsoSpanY < 0.06
   ) {
     return {
       allowed: false,
       code: "SELFIE_BLOCKED",
       message:
-        "Looks like a close-up selfie! Please upload a standing front photo showing at least head-to-hips (or full body) so we can drape the outfit and measure your real fit.",
+        torsoSpanY < 0.06
+          ? "You appear very far from the camera. Step a little closer while keeping your full head-to-toe body in frame."
+          : "Looks like a close-up selfie! Please upload a standing front photo showing at least head-to-hips (or full body) so we can drape the outfit and measure your real fit.",
       warnings,
       framingMode: "incomplete",
       shoulderTiltDeg: 0,
@@ -230,23 +247,63 @@ export function validateStandingPhoto(input: PhotoValidationInput): PhotoValidat
     };
   }
 
-  // Auto-Crop Bounding Box with 10% breathing margin around visible pose points.
-  const visiblePoints = input.landmarks.filter((pt) => isVisible(pt, 0.45));
+  // Pose-proportional Head-to-Toe Smart Framing: keeps full image intact when person fills frame,
+  // and only zooms in cleanly around crown-to-toes when photographed from far away.
+  const visiblePoints = input.landmarks.filter((pt) => isVisible(pt, 0.32));
   const xs = visiblePoints.map((p) => p.x);
-  const ys = visiblePoints.map((p) => p.y);
-  const minX = Math.min(...xs);
-  const maxX = Math.max(...xs);
-  const minY = Math.max(0, (nose ? Math.min(nose.y - 0.1, ...ys) : Math.min(...ys)));
-  const maxY = Math.min(1, Math.max(...ys));
+  const minBodyX = xs.length > 0 ? Math.min(...xs) : 0.25;
+  const maxBodyX = xs.length > 0 ? Math.max(...xs) : 0.75;
 
-  const cropX = clamp(minX - 0.12, 0, 0.5);
-  const cropY = clamp(minY - 0.05, 0, 0.5);
-  const autoCropRect: CropRectNormalized = {
-    x: Number(cropX.toFixed(3)),
-    y: Number(cropY.toFixed(3)),
-    width: Number(clamp(maxX + 0.12 - cropX, 0.35, 1 - cropX).toFixed(3)),
-    height: Number(clamp(maxY + 0.05 - cropY, 0.45, 1 - cropY).toFixed(3)),
-  };
+  const headIndices = [LM.NOSE, LM.LEFT_EYE, LM.RIGHT_EYE, LM.LEFT_EAR, LM.RIGHT_EAR];
+  const visibleHeadYs = headIndices
+    .map((idx) => getLm(input.landmarks, idx))
+    .filter((pt): pt is PoseLandmark => isVisible(pt, 0.35))
+    .map((pt) => pt.y);
+  const highestHeadY =
+    visibleHeadYs.length > 0 ? Math.min(...visibleHeadYs) : Math.max(0, shoulderMidY - torsoSpanY * 0.42);
+  const headRefSpan = Math.max(
+    Math.abs(shoulderMidY - (nose?.y ?? shoulderMidY - torsoSpanY * 0.42)),
+    torsoSpanY * 0.36
+  );
+  const estimatedCrownY = clamp(highestHeadY - headRefSpan * 0.95, 0, 1);
+
+  const footIndices = [LM.LEFT_HEEL, LM.RIGHT_HEEL, LM.LEFT_FOOT_INDEX, LM.RIGHT_FOOT_INDEX];
+  const visibleFootYs = footIndices
+    .map((idx) => getLm(input.landmarks, idx))
+    .filter((pt): pt is PoseLandmark => isVisible(pt, 0.28))
+    .map((pt) => pt.y);
+  const visibleAnkleYs = [la, ra]
+    .filter((pt): pt is PoseLandmark => isVisible(pt, 0.35))
+    .map((pt) => pt.y);
+
+  let estimatedSoleY = 1;
+  if (visibleFootYs.length > 0) {
+    estimatedSoleY = clamp(Math.max(...visibleFootYs) + torsoSpanY * 0.22, 0, 1);
+  } else if (visibleAnkleYs.length > 0) {
+    estimatedSoleY = clamp(Math.max(...visibleAnkleYs) + torsoSpanY * 0.38, 0, 1);
+  }
+
+  const personSpanY = Math.max(0.15, estimatedSoleY - estimatedCrownY);
+  const personSpanX = Math.max(0.08, maxBodyX - minBodyX);
+
+  let autoCropRect: CropRectNormalized | null = null;
+  if (personSpanY < 0.68 || personSpanX < 0.28) {
+    const padTop = personSpanY * 0.08;
+    const padBottom = personSpanY * 0.08;
+    const padSide = Math.max(personSpanX * 0.42, personSpanY * 0.18);
+
+    const top = clamp(estimatedCrownY - padTop, 0, 1);
+    const bottom = clamp(estimatedSoleY + padBottom, 0, 1);
+    const left = clamp(minBodyX - padSide, 0, 1);
+    const right = clamp(maxBodyX + padSide, 0, 1);
+
+    autoCropRect = {
+      x: Number(left.toFixed(3)),
+      y: Number(top.toFixed(3)),
+      width: Number(clamp(right - left, 0.25, 1 - left).toFixed(3)),
+      height: Number(clamp(bottom - top, 0.35, 1 - top).toFixed(3)),
+    };
+  }
 
   const fullBody = isVisible(la, 0.5) && isVisible(ra, 0.5);
 
@@ -263,6 +320,24 @@ export function validateStandingPhoto(input: PhotoValidationInput): PhotoValidat
     autoCropRect,
     whiteBalanceGains,
   };
+}
+
+/**
+ * Remaps normalized 0..1 MediaPipe pose landmarks from original image space
+ * into cropped image coordinates when autoCropRect was applied.
+ */
+export function remapLandmarksToCrop(
+  landmarks: PoseLandmark[],
+  crop: CropRectNormalized | null
+): PoseLandmark[] {
+  if (!crop || crop.width <= 0 || crop.height <= 0) {
+    return landmarks;
+  }
+  return landmarks.map((lm) => ({
+    ...lm,
+    x: (lm.x - crop.x) / crop.width,
+    y: (lm.y - crop.y) / crop.height,
+  }));
 }
 
 /**
@@ -285,16 +360,33 @@ export function extractBodyMeasurements(input: BodyMeasurementsInput): BodyMeasu
 
   const shoulderYNorm = (ls.y + rs.y) / 2;
   const hipYNorm = (lh.y + rh.y) / 2;
-  const torsoSpanNorm = Math.max(hipYNorm - shoulderYNorm, 0.12);
+  const torsoSpanNorm = Math.max(hipYNorm - shoulderYNorm, 0.06);
 
   const cameraPitchDeg = computeCameraPitchDeg(input.worldLandmarks);
   const pitchCorrection = 1 / Math.cos((cameraPitchDeg * Math.PI) / 180);
+  const aspectRatio =
+    input.imageWidth && input.imageHeight && input.imageHeight > 0
+      ? input.imageWidth / input.imageHeight
+      : 1;
+  const distPhysical = (a: PoseLandmark, b: PoseLandmark) =>
+    Math.hypot((a.x - b.x) * aspectRatio, a.y - b.y);
+
+  const footPts = [LM.LEFT_HEEL, LM.RIGHT_HEEL, LM.LEFT_FOOT_INDEX, LM.RIGHT_FOOT_INDEX]
+    .map((idx) => getLm(input.landmarks, idx))
+    .filter((pt): pt is PoseLandmark => isVisible(pt, 0.3));
 
   let cmPerNormY: number;
-  if (isVisible(la, 0.5) || isVisible(ra, 0.5)) {
-    const ankleYNorm = Math.max(la?.y ?? 0, ra?.y ?? 0);
-    const headTopYNorm = clamp(nose.y - 0.55 * Math.abs(shoulderYNorm - nose.y), 0, shoulderYNorm - 0.04);
-    const bodySpanNorm = Math.max(ankleYNorm - headTopYNorm, torsoSpanNorm * 2.2);
+  if (footPts.length > 0 || isVisible(la, 0.45) || isVisible(ra, 0.45)) {
+    const soleYNorm =
+      footPts.length > 0
+        ? Math.max(...footPts.map((p) => p.y)) + torsoSpanNorm * 0.06
+        : Math.max(la?.y ?? 0, ra?.y ?? 0) + torsoSpanNorm * 0.2;
+    const crownYNorm = clamp(
+      nose.y - 0.72 * Math.max(Math.abs(shoulderYNorm - nose.y), torsoSpanNorm * 0.34),
+      0,
+      Math.max(0, shoulderYNorm - torsoSpanNorm * 0.15)
+    );
+    const bodySpanNorm = Math.max(soleYNorm - crownYNorm, torsoSpanNorm * 2.2);
     cmPerNormY = (heightCm / bodySpanNorm) * pitchCorrection;
   } else {
     // Head-to-hips standing photo fallback using standard human torso-to-stature ratio (0.30).
@@ -302,15 +394,19 @@ export function extractBodyMeasurements(input: BodyMeasurementsInput): BodyMeasu
     cmPerNormY = (estimatedTorsoCm / torsoSpanNorm) * pitchCorrection;
   }
 
-  const shoulderWidthNorm = dist2D(ls, rs);
+  const shoulderWidthNorm = distPhysical(ls, rs);
   const shoulderWidthCm = clamp(shoulderWidthNorm * cmPerNormY * 1.12, 34, 62);
 
   const torsoLengthCm = clamp(torsoSpanNorm * cmPerNormY, 38, 72);
 
   const leftArmNorm =
-    isVisible(le, 0.4) && isVisible(lw, 0.4) ? dist2D(ls, le) + dist2D(le, lw) : torsoSpanNorm * 1.05;
+    isVisible(le, 0.4) && isVisible(lw, 0.4)
+      ? distPhysical(ls, le) + distPhysical(le, lw)
+      : torsoSpanNorm * 1.05;
   const rightArmNorm =
-    isVisible(re, 0.4) && isVisible(rw, 0.4) ? dist2D(rs, re) + dist2D(re, rw) : torsoSpanNorm * 1.05;
+    isVisible(re, 0.4) && isVisible(rw, 0.4)
+      ? distPhysical(rs, re) + distPhysical(re, rw)
+      : torsoSpanNorm * 1.05;
   const armLengthCm = clamp(((leftArmNorm + rightArmNorm) / 2) * cmPerNormY, 48, 78);
 
   const inseamLengthCm =
@@ -320,12 +416,12 @@ export function extractBodyMeasurements(input: BodyMeasurementsInput): BodyMeasu
 
   // Chest & waist silhouette width (use browser MediaPipe mask width when available, else shoulder/hip geometry).
   const chestFrontWidthCm = input.chestMaskWidthFrac
-    ? clamp(input.chestMaskWidthFrac * cmPerNormY, 24, 52)
+    ? clamp(input.chestMaskWidthFrac * aspectRatio * cmPerNormY, 24, 52)
     : clamp(shoulderWidthCm * 0.78, 25, 48);
 
-  const hipWidthCm = clamp(dist2D(lh, rh) * cmPerNormY * 1.25, 22, 48);
+  const hipWidthCm = clamp(distPhysical(lh, rh) * cmPerNormY * 1.25, 22, 48);
   const waistFrontWidthCm = input.waistMaskWidthFrac
-    ? clamp(input.waistMaskWidthFrac * cmPerNormY, 20, 48)
+    ? clamp(input.waistMaskWidthFrac * aspectRatio * cmPerNormY, 20, 48)
     : clamp((chestFrontWidthCm + hipWidthCm) * 0.45, 21, 45);
 
   const usedDepthEstimate = Boolean(
@@ -350,5 +446,31 @@ export function extractBodyMeasurements(input: BodyMeasurementsInput): BodyMeasu
     shoulderYNorm: Number(shoulderYNorm.toFixed(4)),
     hipYNorm: Number(hipYNorm.toFixed(4)),
     usedDepthEstimate,
+  };
+}
+
+/**
+ * Proportionally rescales previously extracted body measurements when the shopper
+ * adjusts their height slider, preserving exact pose/depth proportions.
+ */
+export function rescaleBodyMeasurements(
+  body: BodyMeasurementsCm,
+  nextHeightCm: number
+): BodyMeasurementsCm {
+  const clampedHeight = clamp(nextHeightCm, 130, 215);
+  const ratio = clampedHeight / Math.max(body.heightCm, 120);
+  if (!Number.isFinite(ratio) || Math.abs(ratio - 1) < 0.001) {
+    return { ...body, heightCm: Number(clampedHeight.toFixed(1)) };
+  }
+  return {
+    ...body,
+    heightCm: Number(clampedHeight.toFixed(1)),
+    cmPerNormY: Number((body.cmPerNormY * ratio).toFixed(2)),
+    shoulderWidthCm: Number(clamp(body.shoulderWidthCm * ratio, 34, 62).toFixed(1)),
+    chestCircumferenceCm: Number(clamp(body.chestCircumferenceCm * ratio, 72, 138).toFixed(1)),
+    waistCircumferenceCm: Number(clamp(body.waistCircumferenceCm * ratio, 58, 130).toFixed(1)),
+    torsoLengthCm: Number(clamp(body.torsoLengthCm * ratio, 38, 72).toFixed(1)),
+    armLengthCm: Number(clamp(body.armLengthCm * ratio, 48, 78).toFixed(1)),
+    inseamLengthCm: Number(clamp(body.inseamLengthCm * ratio, 58, 102).toFixed(1)),
   };
 }

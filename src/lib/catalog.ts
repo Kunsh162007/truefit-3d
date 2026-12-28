@@ -1,4 +1,5 @@
 import sampleCatalog from "@/data/products.sample.json";
+import { hybridSearchProducts } from "@/lib/hybridSearch";
 import { GarmentCategory, OccasionTag, ProductItem, SizeCode } from "@/types/truefit";
 
 const CATALOG_ITEMS: ProductItem[] = sampleCatalog as ProductItem[];
@@ -19,16 +20,7 @@ export function listProducts(filters?: CatalogFilters): ProductItem[] {
     items = items.filter((item) => item.occasions.includes(filters.occasion!));
   }
   if (filters?.search) {
-    const q = filters.search.trim().toLowerCase();
-    if (q) {
-      items = items.filter(
-        (item) =>
-          item.displayTitle.toLowerCase().includes(q) ||
-          item.subtitle.toLowerCase().includes(q) ||
-          item.description.toLowerCase().includes(q) ||
-          item.category.toLowerCase().includes(q)
-      );
-    }
+    items = hybridSearchProducts(items, filters.search).items;
   }
 
   return items;
@@ -36,6 +28,38 @@ export function listProducts(filters?: CatalogFilters): ProductItem[] {
 
 export function getProductById(id: string): ProductItem | null {
   return CATALOG_ITEMS.find((item) => item.id === id) ?? null;
+}
+
+/**
+ * Resolves a unified multi-color product to the specific color's studio photo,
+ * gallery angles, source URL, and live per-color stock table when available.
+ */
+export function resolveProductColorVariant(
+  product: ProductItem,
+  colorNameOrIdx?: string | number
+): ProductItem {
+  if (colorNameOrIdx === undefined || colorNameOrIdx === null || product.colors.length === 0) {
+    return product;
+  }
+  const swatch =
+    typeof colorNameOrIdx === "number"
+      ? product.colors[colorNameOrIdx]
+      : product.colors.find(
+          (c) => c.name.trim().toLowerCase() === colorNameOrIdx.trim().toLowerCase()
+        );
+  if (!swatch) return product;
+
+  return {
+    ...product,
+    imageUrl: swatch.imageUrl ?? product.imageUrl,
+    tryOnImageUrl:
+      swatch.tryOnImageUrl ?? product.tryOnImageUrl ?? swatch.imageUrl ?? product.imageUrl,
+    galleryImages:
+      swatch.galleryImages ??
+      (swatch.imageUrl ? [swatch.imageUrl] : product.galleryImages),
+    sourceUrl: swatch.sourceUrl ?? product.sourceUrl,
+    sizes: swatch.sizes ?? product.sizes,
+  };
 }
 
 /** Finds alternative items in the catalog where the shopper's ideal size IS currently in stock. */

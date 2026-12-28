@@ -137,14 +137,14 @@ export default function CompareModal({
             <h2 className="font-display" style={{ fontSize: "1.2rem", fontWeight: 800 }}>
               Compare 2 Outfits at Once (2× Faster Parallel)
             </h2>
-            <p style={{ fontSize: "0.78rem", color: "#64748b" }}>
+            <p style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
               Fires both Clothsy AI try-ons together — plus 1-click “Ask a Friend” voting link.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            style={{ border: "none", background: "#f1f5f9", borderRadius: 999, width: 32, height: 32 }}
+            style={{ border: "1px solid var(--border)", background: "var(--surface-muted)", color: "var(--ink)", borderRadius: 999, width: 32, height: 32 }}
           >
             <X size={16} />
           </button>
@@ -158,20 +158,20 @@ export default function CompareModal({
             <div
               key={item.id}
               style={{
-                border: "1px solid #e2e8f0",
+                border: "1px solid var(--border)",
                 borderRadius: 14,
                 padding: 12,
-                background: "#f8fafc",
+                background: "var(--surface-elevated)",
               }}
             >
-              <div style={{ fontSize: "0.72rem", fontWeight: 800, color: "#4338ca", marginBottom: 4 }}>
+              <div style={{ fontSize: "0.72rem", fontWeight: 800, color: "var(--ink)", marginBottom: 4 }}>
                 {label} • {item.displayTitle}
               </div>
               <div
                 style={{
-                  background: "#dfe2e8",
+                  background: "var(--surface-muted)",
                   borderRadius: 10,
-                  aspectRatio: "4 / 4.2",
+                  aspectRatio: "3 / 4.2",
                   overflow: "hidden",
                   marginBottom: 8,
                 }}
@@ -185,18 +185,18 @@ export default function CompareModal({
                       : item.imageUrl
                   }
                   alt={item.displayTitle}
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                  style={{ width: "100%", height: "100%", objectFit: "contain" }}
                 />
               </div>
               {state?.fitReport && (
-                <div style={{ fontSize: "0.76rem", color: "#0f172a", fontWeight: 700 }}>
+                <div style={{ fontSize: "0.76rem", color: "var(--ink)", fontWeight: 700 }}>
                   Best Size {state.job.chosenSize} •{" "}
                   {state.fitReport.evaluations[state.job.chosenSize].badgeLabel} (
                   {state.fitReport.evaluations[state.job.chosenSize].fitScore}%)
                 </div>
               )}
               {state?.job.status === "blocked_out_of_stock" && (
-                <div style={{ fontSize: "0.74rem", color: "#be123c", fontWeight: 700 }}>
+                <div style={{ fontSize: "0.74rem", color: "var(--rose-ink)", fontWeight: 700 }}>
                   Size {state.job.chosenSize} Sold Out (0 credits used)
                 </div>
               )}

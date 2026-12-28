@@ -10,9 +10,17 @@ export type GarmentCategory =
   | "tshirt"
   | "shirt"
   | "jacket"
+  | "coat"
   | "hoodie"
   | "sweater"
+  | "jeans"
+  | "trousers"
+  | "joggers"
   | "dress";
+
+export function isLowerBodyCategory(category: GarmentCategory): boolean {
+  return category === "jeans" || category === "trousers" || category === "joggers";
+}
 
 export type OccasionTag = "Casual" | "Office" | "Party" | "Weekend";
 
@@ -35,24 +43,32 @@ export interface FabricFeel {
   care?: string;
 }
 
+export interface GarmentSizeSpec {
+  shoulderCm: number;
+  chestCm: number;
+  lengthCm: number;
+  sleeveCm?: number;
+  waistCm?: number;
+  inseamCm?: number;
+  sizeLabel?: string;
+  inStock: boolean;
+}
+
 export interface ProductColorSwatch {
   name: string;
   hex: string;
   isSolidRecolorReady: boolean;
+  imageUrl?: string;
+  tryOnImageUrl?: string;
+  galleryImages?: string[];
+  sourceUrl?: string;
+  sizes?: Record<SizeCode, GarmentSizeSpec>;
 }
 
 export interface ModelReference {
   modelHeightCm: number;
   modelWears: SizeCode;
   note?: string;
-}
-
-export interface GarmentSizeSpec {
-  shoulderCm: number;
-  chestCm: number;
-  lengthCm: number;
-  sleeveCm?: number;
-  inStock: boolean;
 }
 
 export interface ProductItem {
@@ -72,6 +88,7 @@ export interface ProductItem {
   origin?: string;
   sourceUrl?: string;
   imageUrl: string;
+  tryOnImageUrl?: string;
   galleryImages?: string[];
   intendedFit: IntendedFit;
   fabricFeel: FabricFeel;
@@ -143,6 +160,9 @@ export interface BodyMeasurementsInput {
   heightCm: number;
   landmarks: PoseLandmark[];
   worldLandmarks?: PoseLandmark[];
+  /** Actual pixel dimensions of the image matching `landmarks` so asymmetric crops preserve true width proportions. */
+  imageWidth?: number;
+  imageHeight?: number;
   /** Optional MediaPipe ImageSegmenter pixel silhouette widths as fraction of image width. */
   chestMaskWidthFrac?: number;
   waistMaskWidthFrac?: number;
@@ -172,7 +192,7 @@ export interface CustomGarmentMeasurements {
 }
 
 export interface ZoneEaseDetail {
-  zone: "shoulders" | "chest" | "length";
+  zone: "shoulders" | "chest" | "length" | "waist" | "hips" | "inseam";
   easeCm: number;
   status: FitBadge;
   summary: string;
@@ -237,6 +257,7 @@ export interface TryOnJobRecord {
   cacheKey?: string;
   personImageId?: string;
   resultUrl: string | null;
+  clothsyResultUrl?: string;
   rawMediaKey?: string;
   aiLabel: {
     notice: string;
@@ -333,7 +354,38 @@ export interface AuthUser {
   name: string;
   email: string;
   role: AuthRole;
+  avatarUrl?: string;
+  authProvider?: "email" | "google";
   createdAt: string;
+}
+
+export interface CompareSelection {
+  key: string; // `${productId}::${colorIdx}`
+  productId: string;
+  colorIdx: number;
+}
+
+export interface GuestQuotaStatus {
+  used: number;
+  limit: number;
+  remaining: number;
+  triedItems: string[];
+}
+
+export type OutfitLayerSlot = "bottom" | "top" | "outer";
+
+export interface OutfitLayerSelection {
+  slot: OutfitLayerSlot;
+  productId: string;
+  colorIdx: number;
+  size?: SizeCode;
+}
+
+export function getOutfitSlotForCategory(category: GarmentCategory): OutfitLayerSlot | null {
+  if (category === "jeans" || category === "trousers" || category === "joggers") return "bottom";
+  if (category === "tshirt" || category === "shirt" || category === "sweater") return "top";
+  if (category === "coat" || category === "jacket" || category === "hoodie") return "outer";
+  return null;
 }
 
 export interface TryOnHistoryItem {

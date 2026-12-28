@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getSessionFromRequest } from "@/lib/auth";
 import { ClothsyServiceError, createParallelCompareJobs } from "@/lib/clothsyService";
 import { resolveRequestOrigin } from "@/lib/config";
 import {
@@ -11,6 +12,13 @@ import {
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
+  const session = getSessionFromRequest(req);
+  if (!session) {
+    return NextResponse.json(
+      { error: "Please sign in with Google to compare outfits.", code: "SIGNIN_REQUIRED_COMPARE" },
+      { status: 401 }
+    );
+  }
   try {
     const body = (await req.json()) as {
       consent?: boolean;

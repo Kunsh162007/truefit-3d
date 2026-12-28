@@ -61,57 +61,57 @@ export default function StoreOwnerModal({ open, onClose }: StoreOwnerModalProps)
             <h2 className="font-display" style={{ fontSize: "1.2rem", fontWeight: 800 }}>
               Store Owner View — Live Fit &amp; Speed Insights
             </h2>
-            <p style={{ fontSize: "0.78rem", color: "#64748b" }}>
+            <p style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
               Shows brands real try-on latency, wasted credits prevented, sold-out size demand &amp; fit trends.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            style={{ border: "none", background: "#f1f5f9", borderRadius: 999, width: 32, height: 32 }}
+            style={{ border: "1px solid var(--border)", background: "var(--surface-muted)", color: "var(--ink)", borderRadius: 999, width: 32, height: 32 }}
           >
             <X size={16} />
           </button>
         </div>
 
-        {loading && <div style={{ padding: 20, color: "#64748b" }}>Loading live metrics…</div>}
+        {loading && <div style={{ padding: 20, color: "var(--muted)" }}>Loading live metrics…</div>}
 
         {!loading && insights && (
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12 }}>
-              <div style={{ background: "#eef2ff", borderRadius: 12, padding: 14 }}>
-                <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "#4338ca", display: "flex", gap: 5 }}>
+              <div style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 14 }}>
+                <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "var(--ink-soft)", display: "flex", gap: 5 }}>
                   <Clock size={14} /> Avg Try-On Speed
                 </div>
-                <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "#0f172a", marginTop: 4 }}>
-                  {insights.averageRenderSeconds > 0 ? `${insights.averageRenderSeconds}s` : "1.1s (Mock)"}
+                <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--ink)", marginTop: 4 }}>
+                  {insights.averageRenderSeconds > 0 ? `${insights.averageRenderSeconds}s` : "—"}
                 </div>
-                <div style={{ fontSize: "0.72rem", color: "#475569" }}>
+                <div style={{ fontSize: "0.72rem", color: "var(--muted)" }}>
                   {insights.totalTryOnsCompleted} completed ({insights.cacheHitCount} instant cached)
                 </div>
               </div>
 
-              <div style={{ background: "#ecfdf5", borderRadius: 12, padding: 14 }}>
-                <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "#047857", display: "flex", gap: 5 }}>
+              <div style={{ background: "var(--emerald-soft)", border: "1px solid var(--emerald-border)", borderRadius: 12, padding: 14 }}>
+                <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "var(--emerald-ink)", display: "flex", gap: 5 }}>
                   <ShieldCheck size={14} /> Credits Saved
                 </div>
-                <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "#0f172a", marginTop: 4 }}>
+                <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--ink)", marginTop: 4 }}>
                   {insights.creditsSavedBreakdown.totalCreditsSaved}
                 </div>
-                <div style={{ fontSize: "0.72rem", color: "#065f46" }}>
+                <div style={{ fontSize: "0.72rem", color: "var(--emerald-ink)" }}>
                   Selfies blocked: {insights.creditsSavedBreakdown.selfieBlocked} • Stock pre-check:{" "}
                   {insights.creditsSavedBreakdown.outOfStockPreCheck}
                 </div>
               </div>
 
-              <div style={{ background: "#fff1f2", borderRadius: 12, padding: 14 }}>
-                <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "#be123c", display: "flex", gap: 5 }}>
+              <div style={{ background: "var(--rose-soft)", border: "1px solid var(--rose-border)", borderRadius: 12, padding: 14 }}>
+                <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "var(--rose-ink)", display: "flex", gap: 5 }}>
                   <TrendingUp size={14} /> Sold-Out Demand
                 </div>
-                <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "#0f172a", marginTop: 4 }}>
+                <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--ink)", marginTop: 4 }}>
                   {insights.soldOutDemand.reduce((acc, s) => acc + s.requestCount, 0)}
                 </div>
-                <div style={{ fontSize: "0.72rem", color: "#881337" }}>
+                <div style={{ fontSize: "0.72rem", color: "var(--rose-ink)" }}>
                   Missed sales tracked before spending API credits
                 </div>
               </div>
@@ -202,15 +202,15 @@ export default function StoreOwnerModal({ open, onClose }: StoreOwnerModalProps)
                       <div
                         key={tool.id}
                         style={{
-                          background: "#f8fafc",
-                          border: "1px solid #e2e8f0",
+                          background: "var(--surface-elevated)",
+                          border: "1px solid var(--border)",
                           borderRadius: 10,
                           padding: "8px 10px",
                           fontSize: "0.76rem",
                         }}
                       >
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                          <span style={{ fontWeight: 700, color: "#0f172a" }}>{tool.name}</span>
+                          <span style={{ fontWeight: 700, color: "var(--ink)" }}>{tool.name}</span>
                           <span
                             style={{
                               background: pill.bg,
@@ -225,7 +225,7 @@ export default function StoreOwnerModal({ open, onClose }: StoreOwnerModalProps)
                             {pill.label}
                           </span>
                         </div>
-                        <div style={{ color: "#475569", marginTop: 4 }}>{tool.detail}</div>
+                        <div style={{ color: "var(--muted)", marginTop: 4 }}>{tool.detail}</div>
                       </div>
                     );
                   })}

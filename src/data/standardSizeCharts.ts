@@ -51,6 +51,50 @@ export const STANDARD_RETAIL_SIZE_CHARTS: Record<GarmentCategory, CategoryTempla
       XL: { shoulderCm: 51, chestCm: 124, lengthCm: 70, sleeveCm: 66, inStock: true },
     },
   },
+  coat: {
+    label: "Tailored Coat / Blazer",
+    intendedFit: "regular",
+    fabricFeel: { stretch: 1, weight: 3, drape: 1, composition: "Structured Outerwear Twill" },
+    sizes: {
+      S: { shoulderCm: 46, chestCm: 112, lengthCm: 92, sleeveCm: 63, inStock: true },
+      M: { shoulderCm: 48, chestCm: 118, lengthCm: 94, sleeveCm: 64, inStock: true },
+      L: { shoulderCm: 50, chestCm: 124, lengthCm: 97, sleeveCm: 66, inStock: true },
+      XL: { shoulderCm: 52, chestCm: 130, lengthCm: 99, sleeveCm: 67, inStock: true },
+    },
+  },
+  jeans: {
+    label: "Straight Jeans",
+    intendedFit: "regular",
+    fabricFeel: { stretch: 1, weight: 3, drape: 1, composition: "100% Cotton Denim" },
+    sizes: {
+      S: { shoulderCm: 42, chestCm: 96, lengthCm: 102, waistCm: 78, inseamCm: 76, sizeLabel: "30", inStock: true },
+      M: { shoulderCm: 44, chestCm: 101, lengthCm: 104, waistCm: 83, inseamCm: 78, sizeLabel: "32", inStock: true },
+      L: { shoulderCm: 46, chestCm: 106, lengthCm: 106, waistCm: 88, inseamCm: 80, sizeLabel: "34", inStock: true },
+      XL: { shoulderCm: 48, chestCm: 112, lengthCm: 108, waistCm: 94, inseamCm: 81, sizeLabel: "36", inStock: true },
+    },
+  },
+  trousers: {
+    label: "Tailored Trousers & Chinos",
+    intendedFit: "regular",
+    fabricFeel: { stretch: 2, weight: 2, drape: 2, composition: "Cotton Twill / Wool Blend" },
+    sizes: {
+      S: { shoulderCm: 42, chestCm: 98, lengthCm: 102, waistCm: 78, inseamCm: 77, sizeLabel: "30", inStock: true },
+      M: { shoulderCm: 44, chestCm: 103, lengthCm: 104, waistCm: 83, inseamCm: 79, sizeLabel: "32", inStock: true },
+      L: { shoulderCm: 46, chestCm: 108, lengthCm: 106, waistCm: 88, inseamCm: 81, sizeLabel: "34", inStock: true },
+      XL: { shoulderCm: 48, chestCm: 114, lengthCm: 108, waistCm: 94, inseamCm: 82, sizeLabel: "36", inStock: true },
+    },
+  },
+  joggers: {
+    label: "Relaxed Joggers & Trackpants",
+    intendedFit: "regular",
+    fabricFeel: { stretch: 3, weight: 2, drape: 2, composition: "Loopback Cotton Fleece" },
+    sizes: {
+      S: { shoulderCm: 42, chestCm: 98, lengthCm: 99, waistCm: 76, inseamCm: 74, sizeLabel: "S", inStock: true },
+      M: { shoulderCm: 44, chestCm: 103, lengthCm: 101, waistCm: 81, inseamCm: 76, sizeLabel: "M", inStock: true },
+      L: { shoulderCm: 46, chestCm: 109, lengthCm: 103, waistCm: 86, inseamCm: 78, sizeLabel: "L", inStock: true },
+      XL: { shoulderCm: 48, chestCm: 115, lengthCm: 105, waistCm: 92, inseamCm: 80, sizeLabel: "XL", inStock: true },
+    },
+  },
   hoodie: {
     label: "Oversized Hoodie",
     intendedFit: "oversized",

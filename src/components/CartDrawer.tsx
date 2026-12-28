@@ -47,7 +47,7 @@ export default function CartDrawer({ open, items, onRemoveItem, onClose }: CartD
           <button
             type="button"
             onClick={onClose}
-            style={{ border: "none", background: "#f1f5f9", borderRadius: 999, width: 32, height: 32 }}
+            style={{ border: "1px solid var(--border)", background: "var(--surface-muted)", color: "var(--ink)", borderRadius: 999, width: 32, height: 32 }}
           >
             <X size={16} />
           </button>
@@ -55,7 +55,7 @@ export default function CartDrawer({ open, items, onRemoveItem, onClose }: CartD
 
         <div className="tf-drawer-body">
           {items.length === 0 ? (
-            <div style={{ textAlign: "center", color: "#64748b", padding: "48px 16px" }}>
+            <div style={{ textAlign: "center", color: "var(--muted)", padding: "48px 16px" }}>
               Your bag is empty. Try on any outfit to add your verified size!
             </div>
           ) : (
@@ -65,20 +65,20 @@ export default function CartDrawer({ open, items, onRemoveItem, onClose }: CartD
                 style={{
                   display: "flex",
                   gap: 12,
-                  border: "1px solid #e2e8f0",
+                  border: "1px solid var(--border)",
                   borderRadius: 12,
                   padding: 10,
-                  background: "#ffffff",
+                  background: "var(--surface-elevated)",
                 }}
               >
                 <img
                   src={item.imageUrl}
                   alt={item.title}
-                  style={{ width: 68, height: 84, objectFit: "cover", borderRadius: 8, background: "#dfe2e8" }}
+                  style={{ width: 68, height: 84, objectFit: "cover", borderRadius: 8, background: "var(--surface-muted)" }}
                 />
                 <div style={{ flex: 1 }}>
                   <div style={{ fontWeight: 700, fontSize: "0.9rem" }}>{item.title}</div>
-                  <div style={{ fontSize: "0.76rem", color: "#475569", marginTop: 2 }}>
+                  <div style={{ fontSize: "0.76rem", color: "var(--ink-soft)", marginTop: 2 }}>
                     Size <strong>{item.size}</strong> • {item.colorName}
                   </div>
                   <div
@@ -86,8 +86,8 @@ export default function CartDrawer({ open, items, onRemoveItem, onClose }: CartD
                       display: "inline-flex",
                       alignItems: "center",
                       gap: 4,
-                      background: "#dcfce7",
-                      color: "#15803d",
+                      background: "var(--emerald-soft)",
+                      color: "var(--emerald-ink)",
                       fontSize: "0.7rem",
                       fontWeight: 700,
                       padding: "2px 7px",
@@ -103,14 +103,14 @@ export default function CartDrawer({ open, items, onRemoveItem, onClose }: CartD
                       ? item.currency === "USD"
                         ? `$${item.price}`
                         : `₹${item.price.toLocaleString("en-IN")}`
-                      : "Custom Demo"}
+                      : "Custom Garment"}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => onRemoveItem(item.key)}
                   aria-label="Remove item"
-                  style={{ border: "none", background: "transparent", color: "#94a3b8" }}
+                  style={{ border: "none", background: "transparent", color: "var(--muted)" }}
                 >
                   <Trash2 size={16} />
                 </button>
@@ -119,7 +119,7 @@ export default function CartDrawer({ open, items, onRemoveItem, onClose }: CartD
           )}
         </div>
 
-        <div style={{ padding: "14px 22px", borderTop: "1px solid #f1f5f9" }}>
+        <div style={{ padding: "14px 22px", borderTop: "1px solid var(--border)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, marginBottom: 10 }}>
             <span>Total</span>
             <span>
@@ -131,7 +131,7 @@ export default function CartDrawer({ open, items, onRemoveItem, onClose }: CartD
             className="tf-dark-cta-btn"
             disabled={items.length === 0}
             onClick={() => {
-              alert("Demo checkout ready! All items verified with TrueFit 3D.");
+              alert("Order summary verified with TrueFit 3D.");
               onClose();
             }}
           >

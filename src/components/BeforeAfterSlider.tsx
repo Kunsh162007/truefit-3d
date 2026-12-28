@@ -40,8 +40,9 @@ export default function BeforeAfterSlider({
       onPointerLeave={() => setDragging(false)}
       style={{
         position: "relative",
-        width: "100%",
-        height: "100%",
+        display: "inline-block",
+        maxWidth: "100%",
+        maxHeight: "66vh",
         userSelect: "none",
         touchAction: "none",
         cursor: "ew-resize",
@@ -53,10 +54,13 @@ export default function BeforeAfterSlider({
         alt="Try-On Result"
         draggable={false}
         style={{
-          width: "100%",
-          height: "100%",
-          objectFit: "cover",
+          width: "auto",
+          height: "auto",
+          maxWidth: "100%",
+          maxHeight: "66vh",
+          objectFit: "contain",
           display: "block",
+          borderRadius: 10,
         }}
       />
 
@@ -75,8 +79,9 @@ export default function BeforeAfterSlider({
           style={{
             width: "100%",
             height: "100%",
-            objectFit: "cover",
+            objectFit: "contain",
             display: "block",
+            borderRadius: 10,
           }}
         />
       </div>

@@ -29,10 +29,12 @@ export interface SessionPayload {
   email: string;
   name: string;
   role: AuthRole;
+  avatarUrl?: string;
+  authProvider?: "email" | "google";
   exp: number;
 }
 
-function getAuthSecret(): string {
+export function getAuthSecret(): string {
   return (
     process.env.AUTH_SECRET?.trim() ||
     "truefit3d-dev-local-hmac-secret-change-in-production"
@@ -69,6 +71,8 @@ export function signSessionToken(user: AuthUser): string {
     email: user.email,
     name: user.name,
     role: user.role,
+    avatarUrl: user.avatarUrl,
+    authProvider: user.authProvider,
     exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SEC,
   };
   const encodedPayload = base64UrlEncode(JSON.stringify(payload));
@@ -210,30 +214,165 @@ export async function loginUser(params: {
   return { user, profile };
 }
 
-export async function getOrCreateDemoJudgeUser(): Promise<{
-  user: AuthUser;
-  profile: AuthProfileSync | null;
-}> {
-  const email = "judge@truefit3d.demo";
-  const existing = await kvGet<StoredUserRecord>(`auth:user:email:${email}`);
+function formatGoogleDisplayName(rawName: string | undefined, email: string): string {
+  if (rawName && rawName.trim().length >= 2) {
+    return rawName.trim();
+  }
+  const localPart = email.split("@")[0] ?? "Shopper";
+  const cleaned = localPart.replace(/[._-]+/g, " ").replace(/\d+$/, "").trim() || localPart;
+  return cleaned
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
+/** Persists a Google-authenticated user record after token verification. */
+export async function upsertGoogleUserRecord(params: {
+  email: string;
+  name?: string;
+  picture?: string;
+}): Promise<{ user: AuthUser; profile: AuthProfileSync | null }> {
+  const verifiedEmail = normalizeEmail(params.email);
+  if (!verifiedEmail.includes("@") || verifiedEmail.length < 5) {
+    throw new AuthError(400, "INVALID_EMAIL", "Verified Google email address is required.");
+  }
+  const verifiedName = formatGoogleDisplayName(params.name, verifiedEmail);
+  const verifiedPicture = params.picture;
+
+  const existing = await kvGet<StoredUserRecord>(`auth:user:email:${verifiedEmail}`);
   if (existing) {
+    const updatedRecord: StoredUserRecord = {
+      ...existing,
+      name: params.name?.trim() ? verifiedName : existing.name,
+      avatarUrl: verifiedPicture ?? existing.avatarUrl,
+      authProvider: "google",
+    };
+    await kvSet(`auth:user:email:${verifiedEmail}`, updatedRecord, USER_TTL_SEC);
+    await kvSet(`auth:user:id:${updatedRecord.id}`, updatedRecord, USER_TTL_SEC);
     const user: AuthUser = {
-      id: existing.id,
-      name: existing.name,
-      email: existing.email,
-      role: existing.role,
-      createdAt: existing.createdAt,
+      id: updatedRecord.id,
+      name: updatedRecord.name,
+      email: updatedRecord.email,
+      role: updatedRecord.role,
+      avatarUrl: updatedRecord.avatarUrl,
+      authProvider: "google",
+      createdAt: updatedRecord.createdAt,
     };
     return { user, profile: await getUserProfileSync(user.id) };
   }
 
-  const user = await registerUser({
-    name: "Hackathon Judge",
-    email,
-    password: "judge-pass-verified",
-    role: "owner",
-  });
+  const user: AuthUser = {
+    id: `usr_${randomUUID()}`,
+    name: verifiedName,
+    email: verifiedEmail,
+    role: "shopper",
+    avatarUrl: verifiedPicture,
+    authProvider: "google",
+    createdAt: new Date().toISOString(),
+  };
+  const record: StoredUserRecord = {
+    ...user,
+    passwordHash: hashPassword(randomUUID()),
+  };
+  await kvSet(`auth:user:email:${verifiedEmail}`, record, USER_TTL_SEC);
+  await kvSet(`auth:user:id:${user.id}`, record, USER_TTL_SEC);
   return { user, profile: null };
+}
+
+/**
+ * Strictly verifies a real Google OAuth `idToken` or `accessToken` against Google's OAuth2 endpoints.
+ * Unverified raw emails are rejected so there is zero demo/spoofed Google login bypass.
+ */
+export async function signInWithGoogleAccount(params: {
+  idToken?: string;
+  accessToken?: string;
+}): Promise<{ user: AuthUser; profile: AuthProfileSync | null }> {
+  const configuredClientId = (
+    process.env.GOOGLE_CLIENT_ID ||
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
+    ""
+  ).trim();
+
+  const rawIdToken = params.idToken?.trim();
+  const rawAccessToken = params.accessToken?.trim();
+
+  if (rawIdToken) {
+    const tokenRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(rawIdToken)}`,
+      { signal: AbortSignal.timeout(8_000) }
+    );
+    if (!tokenRes.ok) {
+      throw new AuthError(401, "INVALID_GOOGLE_TOKEN", "Could not verify Google Sign-In token.");
+    }
+    const info = (await tokenRes.json()) as {
+      email?: string;
+      email_verified?: boolean | string;
+      name?: string;
+      picture?: string;
+      aud?: string;
+    };
+    if (!info.email || String(info.email_verified) !== "true") {
+      throw new AuthError(401, "GOOGLE_EMAIL_UNVERIFIED", "Google account email is not verified.");
+    }
+    if (configuredClientId && info.aud !== configuredClientId) {
+      throw new AuthError(401, "GOOGLE_CLIENT_MISMATCH", "Google OAuth client mismatch.");
+    }
+    return upsertGoogleUserRecord({
+      email: info.email,
+      name: info.name,
+      picture: info.picture,
+    });
+  }
+
+  if (rawAccessToken) {
+    const [tokenInfoRes, userInfoRes] = await Promise.all([
+      fetch(
+        `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(rawAccessToken)}`,
+        { signal: AbortSignal.timeout(8_000) }
+      ),
+      fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+        headers: { Authorization: `Bearer ${rawAccessToken}` },
+        signal: AbortSignal.timeout(8_000),
+      }),
+    ]);
+
+    if (!tokenInfoRes.ok || !userInfoRes.ok) {
+      throw new AuthError(401, "INVALID_GOOGLE_TOKEN", "Could not verify Google OAuth access token.");
+    }
+
+    const tokenInfo = (await tokenInfoRes.json()) as { aud?: string; azp?: string; email?: string };
+    const userInfo = (await userInfoRes.json()) as {
+      email?: string;
+      email_verified?: boolean | string;
+      name?: string;
+      picture?: string;
+    };
+
+    const email = userInfo.email || tokenInfo.email;
+    if (!email || String(userInfo.email_verified) !== "true") {
+      throw new AuthError(401, "GOOGLE_EMAIL_UNVERIFIED", "Google Gmail address is not verified.");
+    }
+    if (
+      configuredClientId &&
+      tokenInfo.aud !== configuredClientId &&
+      tokenInfo.azp !== configuredClientId
+    ) {
+      throw new AuthError(401, "GOOGLE_CLIENT_MISMATCH", "Google OAuth client mismatch.");
+    }
+
+    return upsertGoogleUserRecord({
+      email,
+      name: userInfo.name,
+      picture: userInfo.picture,
+    });
+  }
+
+  throw new AuthError(
+    400,
+    "MISSING_GOOGLE_TOKEN",
+    "Google authentication token is required. Please sign in through Google."
+  );
 }
 
 export async function getUserProfileSync(userId: string): Promise<AuthProfileSync | null> {

@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { ClothsyServiceError, createTryOnJob } from "@/lib/clothsyService";
 import { resolveRequestOrigin } from "@/lib/config";
+import {
+  FREE_GUEST_TRYON_LIMIT,
+  attachGuestQuotaCookie,
+  checkAndConsumeGuestTryOn,
+  getGuestTryOnQuota,
+} from "@/lib/guestQuota";
 import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/rateLimit";
 import {
   BodyMeasurementsCm,
@@ -45,6 +51,9 @@ export async function POST(req: NextRequest) {
       poseValidation?: PhotoValidationResult;
       forceOutOfStockOverride?: boolean;
       idempotencyKey?: string;
+      previousTryOnId?: string;
+      previousClothsyResultUrl?: string;
+      isLayeredOuterwear?: boolean;
       customGarment?: {
         imageUrl?: string;
         imageBytes?: Buffer;
@@ -70,6 +79,24 @@ export async function POST(req: NextRequest) {
       payload = (await req.json()) as typeof payload;
     }
 
+    const itemKey =
+      payload.productId ||
+      `custom:${(payload.customGarment?.title || "outfit").trim().toLowerCase()}`;
+
+    if (!session) {
+      const preQuota = await getGuestTryOnQuota(req);
+      if (!preQuota.triedItems.includes(itemKey) && preQuota.used >= FREE_GUEST_TRYON_LIMIT) {
+        return NextResponse.json(
+          {
+            error: `Free trial limit reached (${FREE_GUEST_TRYON_LIMIT} outfits). Sign in with Google to continue trying on more clothes.`,
+            code: "SIGNIN_REQUIRED_TRYON_LIMIT",
+            guestQuota: preQuota,
+          },
+          { status: 401 }
+        );
+      }
+    }
+
     const res = await createTryOnJob({
       consent: payload.consent === true,
       personImageId: payload.personImageId ?? "",
@@ -83,8 +110,20 @@ export async function POST(req: NextRequest) {
       forceOutOfStockOverride: payload.forceOutOfStockOverride,
       idempotencyKey: payload.idempotencyKey,
       requestOrigin: resolveRequestOrigin(req),
+      previousTryOnId: payload.previousTryOnId,
+      previousClothsyResultUrl: payload.previousClothsyResultUrl,
+      isLayeredOuterwear: payload.isLayeredOuterwear,
       customGarment: payload.customGarment,
     });
+
+    if (!session && res.job.status !== "blocked_out_of_stock") {
+      const consumed = await checkAndConsumeGuestTryOn(req, itemKey);
+      const nextRes = NextResponse.json(
+        { ...res, guestQuota: { used: consumed.used, limit: consumed.limit, remaining: consumed.remaining, triedItems: consumed.triedItems } },
+        { status: 202 }
+      );
+      return attachGuestQuotaCookie(nextRes, consumed.cookieValue);
+    }
 
     return NextResponse.json(res, {
       status: res.job.status === "blocked_out_of_stock" ? 200 : 202,

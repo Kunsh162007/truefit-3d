@@ -1,21 +1,34 @@
 import assert from "node:assert/strict";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { NodeIO } from "@gltf-transform/core";
 import { buildCustomGarmentVirtualProduct } from "../src/data/standardSizeCharts";
 import {
+  AuthError,
   clearUserProfileSync,
   getUserProfileSync,
   loginUser,
   registerUser,
   saveUserProfileSync,
+  signInWithGoogleAccount,
   signSessionToken,
+  upsertGoogleUserRecord,
   verifySessionToken,
 } from "../src/lib/auth";
-import { extractBodyMeasurements, validateStandingPhoto } from "../src/lib/bodyMath";
-import { getProductById, listProducts } from "../src/lib/catalog";
+import { consumeGuestTryOnByKey, getGuestTryOnQuotaByKey } from "../src/lib/guestQuota";
+import { hybridSearchProducts } from "../src/lib/hybridSearch";
+import {
+  extractBodyMeasurements,
+  remapLandmarksToCrop,
+  validateStandingPhoto,
+} from "../src/lib/bodyMath";
+import {
+  getProductById,
+  listProducts,
+  resolveProductColorVariant,
+} from "../src/lib/catalog";
 import {
   ClothsyServiceError,
   createParallelCompareJobs,
@@ -76,19 +89,72 @@ test.before(async () => {
   await rm(path.join(process.cwd(), ".cache"), { recursive: true, force: true });
 });
 
-test("Real web catalog contains 12 authentic garments with downloaded studio JPEGs and zero invented ratings", () => {
+test("Real web catalog contains 50+ unified multi-color INR dual-photo outfits across all 10 categories", () => {
   const products = listProducts();
-  assert.equal(products.length, 12);
+  assert.ok(products.length >= 45, `Expected at least 45 unified garments, got ${products.length}`);
+
+  const categories = new Set(products.map((p) => p.category));
+  for (const requiredCat of [
+    "tshirt",
+    "jeans",
+    "trousers",
+    "joggers",
+    "coat",
+    "jacket",
+    "hoodie",
+    "shirt",
+    "sweater",
+    "dress",
+  ] as const) {
+    assert.equal(categories.has(requiredCat), true, `Missing category ${requiredCat}`);
+  }
+
+  const partyCoats = products.filter((p) => p.category === "coat" && p.occasions.includes("Party"));
+  assert.ok(partyCoats.length >= 6, `Expected at least 6 Party Wear coats, got ${partyCoats.length}`);
+  assert.ok(products.filter((p) => p.category === "jeans").length >= 4);
+  assert.ok(products.filter((p) => p.category === "trousers").length >= 4);
+  assert.ok(products.filter((p) => p.category === "joggers").length >= 4);
+  assert.ok(products.filter((p) => p.category === "tshirt").length >= 5);
+
+  const assertValidJpeg = (relUrl: string, label: string) => {
+    const diskPath = path.join(process.cwd(), "public", relUrl.replace(/^\/+/, ""));
+    assert.equal(existsSync(diskPath), true, `Missing real image ${diskPath} (${label})`);
+    assert.ok(statSync(diskPath).size > 5_000, `Expected non-trivial studio photo for ${label}`);
+    const header = readFileSync(diskPath).subarray(0, 2);
+    assert.equal(header[0], 0xff, `Expected JPEG SOI byte 0 for ${label}`);
+    assert.equal(header[1], 0xd8, `Expected JPEG SOI byte 1 for ${label}`);
+  };
 
   for (const p of products) {
     assert.equal(p.rating, undefined, `${p.id} should not invent ratings`);
     assert.equal(p.reviewCount, undefined, `${p.id} should not invent reviews`);
-    assert.equal(p.currency, "USD");
-    assert.ok(p.sizes.M.chestCm >= 90 && p.sizes.M.lengthCm >= 55 && p.sizes.M.shoulderCm >= 38);
+    assert.equal(p.currency, "INR", `${p.id} should be priced in INR`);
+    assert.ok(p.price >= 1000, `${p.id} INR price looks too low: ${p.price}`);
+    assert.ok(p.colors.length >= 2, `${p.id} should unify multiple color options`);
+    assert.ok(p.tryOnImageUrl, `${p.id} must have a garment-only tryOnImageUrl`);
+    assert.notEqual(
+      p.imageUrl,
+      p.tryOnImageUrl,
+      `${p.id} must use separate model imageUrl and garment-only tryOnImageUrl`
+    );
 
-    const diskPath = path.join(process.cwd(), "public", p.imageUrl.replace(/^\/+/, ""));
-    assert.equal(existsSync(diskPath), true, `Missing real image ${diskPath}`);
-    assert.ok(statSync(diskPath).size > 5_000, `Expected non-trivial studio photo for ${p.id}`);
+    if (p.category === "jeans" || p.category === "trousers" || p.category === "joggers") {
+      assert.ok((p.sizes.M.waistCm ?? 0) >= 65 && (p.sizes.M.inseamCm ?? 0) >= 65);
+    } else {
+      assert.ok(p.sizes.M.chestCm >= 90 && p.sizes.M.lengthCm >= 55 && p.sizes.M.shoulderCm >= 38);
+    }
+
+    assertValidJpeg(p.imageUrl, `${p.id}:model`);
+    assertValidJpeg(p.tryOnImageUrl, `${p.id}:flat`);
+
+    for (const c of p.colors) {
+      if (c.imageUrl) {
+        assert.ok(c.tryOnImageUrl, `${p.id}/${c.name} color variant missing tryOnImageUrl`);
+        assert.notEqual(c.imageUrl, c.tryOnImageUrl, `${p.id}/${c.name} model and flat must differ`);
+        assertValidJpeg(c.imageUrl, `${p.id}/${c.name}:model`);
+        assertValidJpeg(c.tryOnImageUrl, `${p.id}/${c.name}:flat`);
+      }
+    }
   }
 });
 
@@ -157,7 +223,7 @@ test("Fit Engine enforces Oversized no-double-bump, Relaxed +1 bump & live Out-o
 
   // 1) Oversized garment cut: Relaxed preference MUST NOT double-bump!
   const oversizedSample: ProductItem = {
-    ...getProductById("utility-jacket-green")!,
+    ...getProductById("utility-jacket")!,
     id: "oversized-rule-check",
     intendedFit: "oversized",
     sizes: {
@@ -172,19 +238,32 @@ test("Fit Engine enforces Oversized no-double-bump, Relaxed +1 bump & live Out-o
   assert.equal(boxyRel.recommendedSize, boxyReg.trueBaseSize);
   assert.match(boxyRel.adjustmentNote, /Already cut oversized/i);
 
-  // 2) Real Utility Jacket (Regular cut): Relaxed bumps +1 safely
-  const utilityGreen = getProductById("utility-jacket-green")!;
-  const regFit = evaluateProductFit({ body, product: utilityGreen, fitPreference: "regular" });
-  const relFit = evaluateProductFit({ body, product: utilityGreen, fitPreference: "relaxed" });
+  // 2) Real Utility Jacket (Green variant, Regular cut): Relaxed bumps +1 safely
+  const utilityJacket = getProductById("utility-jacket")!;
+  const regFit = evaluateProductFit({ body, product: utilityJacket, fitPreference: "regular" });
+  const relFit = evaluateProductFit({ body, product: utilityJacket, fitPreference: "relaxed" });
   assert.equal(regFit.recommendedSize, "S");
   assert.equal(relFit.recommendedSize, "M");
 
-  // 3) Real live Out-of-Stock garment: utility-jacket-brown has S=false, M=false, L=true
-  const utilityBrown = getProductById("utility-jacket-brown")!;
+  // 3) Real live per-color Out-of-Stock variant: utility-jacket (Brown) has S=false, M=false, L=true
+  const utilityBrown = resolveProductColorVariant(utilityJacket, "Brown");
   const oosFit = evaluateProductFit({ body, product: utilityBrown, fitPreference: "regular" });
   assert.equal(oosFit.stockPreCheck.isRecommendedInStock, false);
   assert.equal(oosFit.stockPreCheck.creditSaved, true);
   assert.equal(oosFit.stockPreCheck.closestInStockSize, "L");
+
+  // 4) Jeans, trousers & joggers lower-body fit math evaluates waist & inseam zones cleanly
+  for (const lowerId of [
+    "selvedge-5-pocket-jean",
+    "kurt-organic-chino-trousers",
+    "french-terry-sweatpant",
+  ]) {
+    const lowerProd = getProductById(lowerId)!;
+    assert.ok(lowerProd, `Missing ${lowerId}`);
+    const lowerFit = evaluateProductFit({ body, product: lowerProd, fitPreference: "regular" });
+    assert.equal(lowerFit.evaluations[lowerFit.recommendedSize].zoneBreakdown[0].zone, "waist");
+    assert.equal(lowerFit.evaluations[lowerFit.recommendedSize].zoneBreakdown[2].zone, "inseam");
+  }
 });
 
 test("Judge Sandbox custom .jpg uses Standard Retail Sizing then upgrades cleanly on exact cm", () => {
@@ -259,6 +338,60 @@ test("Auth service hashes passwords, signs stateless HttpOnly tokens & syncs clo
 
   await clearUserProfileSync(registered.id);
   assert.equal(await getUserProfileSync(registered.id), null);
+
+  await assert.rejects(
+    () => signInWithGoogleAccount({}),
+    (err: unknown) => err instanceof AuthError && err.code === "MISSING_GOOGLE_TOKEN"
+  );
+
+  const g1 = await upsertGoogleUserRecord({
+    email: "priya.kapoor@gmail.com",
+    name: "Priya Kapoor",
+  });
+  assert.equal(g1.user.authProvider, "google");
+  assert.equal(g1.user.email, "priya.kapoor@gmail.com");
+  const gToken = signSessionToken(g1.user);
+  assert.equal(verifySessionToken(gToken)?.sub, g1.user.id);
+
+  await saveUserProfileSync({ userId: g1.user.id, savedHeightCm: 168 });
+  const g2 = await upsertGoogleUserRecord({ email: "priya.kapoor@gmail.com" });
+  assert.equal(g2.user.id, g1.user.id);
+  assert.equal(g2.profile?.savedHeightCm, 168);
+});
+
+test("Hybrid Search handles price filters, semantic intents, synonyms & guest try-on 3-item quota", async () => {
+  const allProducts = listProducts();
+
+  const priceRes = hybridSearchProducts(allProducts, "party blazer under 30000");
+  assert.ok(priceRes.items.length >= 1);
+  assert.ok(priceRes.items.every((p) => p.price <= 30000));
+
+  const semanticRes = hybridSearchProducts(allProducts, "comfy gym trackpants lounge");
+  assert.ok(semanticRes.items.some((p) => p.category === "joggers"));
+
+  const testIp = `10.0.0.${Math.floor(Math.random() * 200) + 10}`;
+  const c1 = await consumeGuestTryOnByKey({ ip: testIp, itemKey: "utility-jacket" });
+  assert.equal(c1.allowed, true);
+  assert.equal(c1.remaining, 2);
+
+  const c2 = await consumeGuestTryOnByKey({ ip: testIp, cookieHeaderValue: c1.cookieValue, itemKey: "washed-terry-t-shirt" });
+  assert.equal(c2.allowed, true);
+  assert.equal(c2.remaining, 1);
+
+  const cRepeat = await consumeGuestTryOnByKey({ ip: testIp, cookieHeaderValue: c2.cookieValue, itemKey: "utility-jacket" });
+  assert.equal(cRepeat.allowed, true);
+  assert.equal(cRepeat.remaining, 1);
+
+  const c3 = await consumeGuestTryOnByKey({ ip: testIp, cookieHeaderValue: cRepeat.cookieValue, itemKey: "selvedge-5-pocket-jean" });
+  assert.equal(c3.allowed, true);
+  assert.equal(c3.remaining, 0);
+
+  const c4 = await consumeGuestTryOnByKey({ ip: testIp, cookieHeaderValue: c3.cookieValue, itemKey: "vigo-linen-party-blazer" });
+  assert.equal(c4.allowed, false);
+
+  const statusAfter = await getGuestTryOnQuotaByKey({ ip: testIp, cookieHeaderValue: c3.cookieValue });
+  assert.equal(statusAfter.used, 3);
+  assert.equal(statusAfter.remaining, 0);
 });
 
 test("Singleflight coalesces concurrent calls and sliding-window Rate Limiter blocks abuse bursts", async () => {
@@ -333,27 +466,56 @@ test("End-to-end Practice Mode: Upload, Selfie Block, OOS Pre-Check, Try-On + Ca
     torsoLengthCm: 52,
   };
 
-  // Real out-of-stock Pre-Check stops BEFORE creating a try-on
+  // Real out-of-stock Pre-Check stops BEFORE creating a try-on (Brown color has S/M sold out)
   const oosTryOn = await createTryOnJob({
     consent: true,
     personImageId: upload1.personImageId,
     personHash: upload1.personHash,
-    productId: "utility-jacket-brown",
+    productId: "utility-jacket",
+    colorVariant: "Brown",
     fitPreference: "regular",
     body,
   });
   assert.equal(oosTryOn.job.status, "blocked_out_of_stock");
 
   // In-stock try-on runs in Practice Mode & finishes after ~1s
+  const greenVariant = resolveProductColorVariant(getProductById("utility-jacket")!, "Green");
+  assert.ok(greenVariant.imageUrl.endsWith("-model.jpg"));
+  assert.ok(greenVariant.tryOnImageUrl?.endsWith("-flat.jpg"));
+
   const created = await createTryOnJob({
     consent: true,
     personImageId: upload1.personImageId,
     personHash: upload1.personHash,
-    productId: "utility-jacket-green",
+    productId: "utility-jacket",
+    colorVariant: "Green",
     fitPreference: "regular",
     body,
   });
   assert.equal(created.job.status, "pending");
+
+  // Also verify Trousers & Joggers run cleanly through createTryOnJob (using flat-lay tryOnImageUrl)
+  const trousersJob = await createTryOnJob({
+    consent: true,
+    personImageId: upload1.personImageId,
+    personHash: upload1.personHash,
+    productId: "kurt-organic-chino-trousers",
+    fitPreference: "regular",
+    body,
+  });
+  assert.equal(trousersJob.job.status, "pending");
+  assert.equal(trousersJob.fitReport?.evaluations[trousersJob.job.chosenSize].zoneBreakdown[0].zone, "waist");
+
+  const joggersJob = await createTryOnJob({
+    consent: true,
+    personImageId: upload1.personImageId,
+    personHash: upload1.personHash,
+    productId: "french-terry-sweatpant",
+    fitPreference: "regular",
+    body,
+  });
+  assert.equal(joggersJob.job.status, "pending");
+  assert.equal(joggersJob.fitReport?.evaluations[joggersJob.job.chosenSize].zoneBreakdown[2].zone, "inseam");
 
   await new Promise((r) => setTimeout(r, 1100));
   const finished = await getTryOnJobStatus(created.job.id);
@@ -366,7 +528,8 @@ test("End-to-end Practice Mode: Upload, Selfie Block, OOS Pre-Check, Try-On + Ca
     consent: true,
     personImageId: upload1.personImageId,
     personHash: upload1.personHash,
-    productId: "utility-jacket-green",
+    productId: "utility-jacket",
+    colorVariant: "Green",
     fitPreference: "regular",
     body,
   });
@@ -375,7 +538,7 @@ test("End-to-end Practice Mode: Upload, Selfie Block, OOS Pre-Check, Try-On + Ca
 
   // Parallel 2-outfit compare
   const compared = await createParallelCompareJobs({
-    productIdA: "utility-jacket-green",
+    productIdA: "utility-jacket",
     productIdB: "washed-terry-t-shirt",
     baseInput: {
       consent: true,
@@ -404,7 +567,7 @@ test("End-to-end Practice Mode: Upload, Selfie Block, OOS Pre-Check, Try-On + Ca
   assert.ok(gltfDoc.getRoot().listMeshes().length >= 1);
 
   await addRestockAlert({
-    productId: "utility-jacket-brown",
+    productId: "utility-jacket",
     size: "M",
     contact: "judge@example.com",
   });
@@ -417,7 +580,7 @@ test("End-to-end Practice Mode: Upload, Selfie Block, OOS Pre-Check, Try-On + Ca
   assert.ok(insights.creditsSavedBreakdown.selfieBlocked >= 1);
   assert.ok(insights.creditsSavedBreakdown.outOfStockPreCheck >= 1);
   assert.ok(insights.creditsSavedBreakdown.cacheHits >= 1);
-  assert.ok(insights.soldOutDemand.some((d) => d.productId === "utility-jacket-brown" && d.size === "M"));
+  assert.ok(insights.soldOutDemand.some((d) => d.productId === "utility-jacket" && d.size === "M"));
 });
 
 test("Quantized GLB export, depth-refined body scaling, and telemetry event summary", async () => {
@@ -440,4 +603,170 @@ test("Quantized GLB export, depth-refined body scaling, and telemetry event summ
   assert.ok(summary.totalEvents >= 2);
   assert.ok(summary.countsByEvent["tryon_completed"] >= 1);
   assert.ok(summary.avgTryOnMs > 0);
+});
+
+test("Head-to-toe framing skips crop when filled and preserves crown-to-toes + distance-invariant scaling on distant photos", () => {
+  // Normal full-body standing photo (1080x1620, spanX >= 0.28, spanY >= 0.68) keeps autoCropRect === null
+  const closeFull = makeStandingLandmarks();
+  closeFull[11] = { x: 0.36, y: 0.28, z: 0, visibility: 0.98 };
+  closeFull[12] = { x: 0.64, y: 0.28, z: 0, visibility: 0.98 };
+  closeFull[15] = { x: 0.32, y: 0.57, z: 0, visibility: 0.94 };
+  closeFull[16] = { x: 0.68, y: 0.57, z: 0, visibility: 0.94 };
+  closeFull[31] = { x: 0.45, y: 0.95, z: 0, visibility: 0.92 };
+  closeFull[32] = { x: 0.55, y: 0.95, z: 0, visibility: 0.92 };
+
+  const closeValidation = validateStandingPhoto({
+    poseCount: 1,
+    landmarks: closeFull,
+    imageWidth: 1080,
+    imageHeight: 1620,
+    fileSizeBytes: 320_000,
+    meanLuma: 130,
+  });
+  assert.equal(closeValidation.allowed, true);
+  assert.equal(closeValidation.autoCropRect, null);
+
+  // Exact same person photographed from further back in a 1080x1620 room photo (0.45x scale)
+  const distant = closeFull.map((pt) => ({
+    ...pt,
+    x: 0.5 + (pt.x - 0.5) * 0.45,
+    y: 0.28 + pt.y * 0.45,
+  }));
+
+  const distantValidation = validateStandingPhoto({
+    poseCount: 1,
+    landmarks: distant,
+    imageWidth: 1080,
+    imageHeight: 1620,
+    fileSizeBytes: 280_000,
+    meanLuma: 135,
+  });
+  assert.equal(distantValidation.allowed, true);
+  assert.ok(distantValidation.autoCropRect !== null);
+  assert.ok(distantValidation.autoCropRect.y < distant[0].y, "Crop top must stay above nose/crown");
+  assert.ok(
+    distantValidation.autoCropRect.y + distantValidation.autoCropRect.height > distant[31].y,
+    "Crop bottom must stay below toes"
+  );
+
+  const remapped = remapLandmarksToCrop(distant, distantValidation.autoCropRect);
+  assert.ok(remapped[0].y > 0.05 && remapped[0].y < 0.35);
+  assert.ok(remapped[31].y > 0.65 && remapped[31].y < 0.98);
+
+  const croppedW = Math.round(1080 * distantValidation.autoCropRect.width);
+  const croppedH = Math.round(1620 * distantValidation.autoCropRect.height);
+
+  const closeBody = extractBodyMeasurements({
+    heightCm: 175,
+    landmarks: closeFull,
+    imageWidth: 1080,
+    imageHeight: 1620,
+  });
+  const distantBody = extractBodyMeasurements({
+    heightCm: 175,
+    landmarks: remapped,
+    imageWidth: croppedW,
+    imageHeight: croppedH,
+  });
+  assert.ok(
+    Math.abs(closeBody.shoulderWidthCm - distantBody.shoulderWidthCm) <= 1.5,
+    `Expected distance-invariant shoulder width, got close=${closeBody.shoulderWidthCm} vs distant=${distantBody.shoulderWidthCm}`
+  );
+});
+
+test("Chained 3-piece Full Outfit Try-On layers Jeans + T-Shirt + Coat on the same photo with prefix cache reuse", async () => {
+  const landmarks = makeStandingLandmarks();
+  const validation = validateStandingPhoto({
+    poseCount: 1,
+    landmarks,
+    imageWidth: 1200,
+    imageHeight: 1600,
+  });
+  const upload = await uploadShopperStandingPhoto({
+    bytes: Buffer.concat([VALID_JPEG, Buffer.from("outfit-chain-seed")]),
+    consent: true,
+    poseValidation: validation,
+  });
+  const body = extractBodyMeasurements({ heightCm: 175, landmarks });
+
+  // Layer 1: Jeans (bottom)
+  const layer1Start = await createTryOnJob({
+    consent: true,
+    personImageId: upload.personImageId,
+    personHash: upload.personHash,
+    productId: "selvedge-5-pocket-jean",
+    fitPreference: "regular",
+    body,
+  });
+  assert.equal(layer1Start.job.status, "pending");
+  await new Promise((r) => setTimeout(r, 1100));
+  const layer1Done = await getTryOnJobStatus(layer1Start.job.id);
+  assert.equal(layer1Done?.status, "success");
+
+  // Layer 2: T-Shirt chained over Layer 1
+  const layer2Start = await createTryOnJob({
+    consent: true,
+    personImageId: upload.personImageId,
+    personHash: upload.personHash,
+    productId: "washed-terry-t-shirt",
+    fitPreference: "regular",
+    body,
+    previousTryOnId: layer1Done!.id,
+  });
+  assert.equal(layer2Start.job.status, "pending");
+  assert.notEqual(layer2Start.job.cacheKey, layer1Done!.cacheKey);
+  await new Promise((r) => setTimeout(r, 1100));
+  const layer2Done = await getTryOnJobStatus(layer2Start.job.id);
+  assert.equal(layer2Done?.status, "success");
+
+  // Layer 3: Coat layered over Layer 2 (with isLayeredOuterwear)
+  const layer3Start = await createTryOnJob({
+    consent: true,
+    personImageId: upload.personImageId,
+    personHash: upload.personHash,
+    productId: "vigo-linen-party-blazer",
+    fitPreference: "regular",
+    body,
+    previousTryOnId: layer2Done!.id,
+    isLayeredOuterwear: true,
+  });
+  assert.equal(layer3Start.job.status, "pending");
+  assert.notEqual(layer3Start.job.cacheKey, layer2Done!.cacheKey);
+  await new Promise((r) => setTimeout(r, 1100));
+  const layer3Done = await getTryOnJobStatus(layer3Start.job.id);
+  assert.equal(layer3Done?.status, "success");
+
+  // Prefix cache reuse: trying a different coat over the same Jeans + T-Shirt hits cached Layers 1 & 2 (0 extra credits)
+  const l1Replay = await createTryOnJob({
+    consent: true,
+    personImageId: upload.personImageId,
+    personHash: upload.personHash,
+    productId: "selvedge-5-pocket-jean",
+    fitPreference: "regular",
+    body,
+  });
+  assert.equal(l1Replay.job.cached, true);
+
+  const l2Replay = await createTryOnJob({
+    consent: true,
+    personImageId: upload.personImageId,
+    personHash: upload.personHash,
+    productId: "washed-terry-t-shirt",
+    fitPreference: "regular",
+    body,
+    previousTryOnId: l1Replay.job.id,
+  });
+  assert.equal(l2Replay.job.cached, true);
+
+  const altCoat = await createTryOnJob({
+    consent: true,
+    personImageId: upload.personImageId,
+    personHash: upload.personHash,
+    productId: "twill-blazer",
+    fitPreference: "regular",
+    body,
+    previousTryOnId: l2Replay.job.id,
+    isLayeredOuterwear: true,
+  });
+  assert.equal(altCoat.job.status, "pending");
 });

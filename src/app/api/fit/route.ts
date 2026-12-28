@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildCustomGarmentVirtualProduct } from "@/data/standardSizeCharts";
-import { getProductById } from "@/lib/catalog";
+import { getProductById, resolveProductColorVariant } from "@/lib/catalog";
 import { evaluateProductFit } from "@/lib/fitEngine";
 import { recordCreditSaved, recordOutOfStockDemand, recordSizeRecommendationShift } from "@/lib/insights";
 import {
@@ -14,6 +14,7 @@ export async function POST(req: NextRequest) {
   try {
     const payload = (await req.json()) as {
       productId?: string;
+      colorVariant?: string;
       fitPreference?: FitPreference;
       body?: BodyMeasurementsCm;
       customGarment?: {
@@ -32,6 +33,9 @@ export async function POST(req: NextRequest) {
     }
 
     let product = payload.productId ? getProductById(payload.productId) : null;
+    if (product && payload.colorVariant) {
+      product = resolveProductColorVariant(product, payload.colorVariant);
+    }
     let sizingSource: "store_catalog" | "standard_retail_chart" | "exact_custom_cm" = "store_catalog";
 
     if (!product && payload.customGarment) {

@@ -15,8 +15,12 @@ const CATEGORIES: Array<{ id: GarmentCategory; label: string }> = [
   { id: "tshirt", label: "T-Shirt" },
   { id: "shirt", label: "Button Shirt" },
   { id: "jacket", label: "Jacket" },
+  { id: "coat", label: "Coat / Blazer" },
   { id: "hoodie", label: "Oversized Hoodie" },
   { id: "sweater", label: "Knit Sweater" },
+  { id: "jeans", label: "Denim Jeans" },
+  { id: "trousers", label: "Trousers & Chinos" },
+  { id: "joggers", label: "Joggers & Trackpants" },
   { id: "dress", label: "Dress" },
 ];
 
@@ -79,7 +83,7 @@ export default function JudgeSandboxModal({
       className="tf-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Judge Sandbox Custom Garment Test"
+      aria-label="Try Any Custom Outfit"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -88,17 +92,17 @@ export default function JudgeSandboxModal({
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
           <div>
             <h2 className="font-display" style={{ fontSize: "1.2rem", fontWeight: 800 }}>
-              Judge Sandbox: Try Any Custom .JPG / .PNG
+              Try Any External Piece
             </h2>
-            <p style={{ fontSize: "0.78rem", color: "#64748b" }}>
-              Test Clothsy AI &amp; Fit X-Ray on any shirt, jacket, or dress image.
-            </p>
+          <div style={{ fontSize: "0.76rem", color: "var(--muted)" }}>
+            Upload any clothing photo from your device or paste an image link from any store to check your size &amp; try it on.
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{ border: "none", background: "#f1f5f9", borderRadius: 999, width: 32, height: 32 }}
-          >
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          style={{ border: "1px solid var(--border)", background: "var(--surface-muted)", color: "var(--ink)", borderRadius: 999, width: 32, height: 32 }}
+        >
             <X size={16} />
           </button>
         </div>
@@ -125,7 +129,8 @@ export default function JudgeSandboxModal({
                   }}
                   style={{
                     width: "100%",
-                    border: "1px solid #cbd5e1",
+                    border: "1px solid #dfd1c0",
+                    background: "#ffffff",
                     borderRadius: 10,
                     padding: "9px 10px 9px 32px",
                     fontSize: "0.84rem",
@@ -158,7 +163,7 @@ export default function JudgeSandboxModal({
 
           <div>
             <label style={{ fontSize: "0.78rem", fontWeight: 700, display: "block", marginBottom: 4 }}>
-              Short Garment Title (Helps Clothsy Accuracy!)
+              Garment Name
             </label>
             <input
               type="text"
@@ -167,7 +172,8 @@ export default function JudgeSandboxModal({
               onChange={(e) => setTitle(e.target.value)}
               style={{
                 width: "100%",
-                border: "1px solid #cbd5e1",
+                border: "1px solid #dfd1c0",
+                background: "#ffffff",
                 borderRadius: 10,
                 padding: "9px 12px",
                 fontSize: "0.84rem",
@@ -187,7 +193,7 @@ export default function JudgeSandboxModal({
                   onClick={() => setCategory(cat.id)}
                   className={`tf-pill-btn ${category === cat.id ? "active" : ""}`}
                   style={{
-                    border: "1px solid #cbd5e1",
+                    border: "1px solid #dfd1c0",
                     padding: "6px 11px",
                     fontSize: "0.78rem",
                   }}
@@ -196,8 +202,8 @@ export default function JudgeSandboxModal({
                 </button>
               ))}
             </div>
-            <p style={{ fontSize: "0.72rem", color: "#64748b", marginTop: 5 }}>
-              Custom JPGs don’t carry brand size tags — we estimate fit honestly using US/EU Standard Sizing unless you enter brand numbers below.
+            <p style={{ fontSize: "0.72rem", color: "var(--muted)", marginTop: 5 }}>
+              Estimated using standard sizing unless you enter garment measurements below.
             </p>
           </div>
 
@@ -206,9 +212,9 @@ export default function JudgeSandboxModal({
               type="button"
               onClick={() => setShowExactCm((s) => !s)}
               style={{
-                border: "1px dashed #818cf8",
-                background: "#eef2ff",
-                color: "#3730a3",
+                border: "1px dashed var(--border-strong)",
+                background: "var(--surface-elevated)",
+                color: "var(--ink)",
                 borderRadius: 10,
                 padding: "7px 12px",
                 fontSize: "0.78rem",
@@ -231,10 +237,10 @@ export default function JudgeSandboxModal({
                   gridTemplateColumns: "1fr 1fr 1fr",
                   gap: 8,
                   marginTop: 8,
-                  background: "#f8fafc",
+                  background: "var(--surface-elevated)",
                   padding: 10,
                   borderRadius: 10,
-                  border: "1px solid #e2e8f0",
+                  border: "1px solid var(--border)",
                 }}
               >
                 <div>
@@ -242,7 +248,7 @@ export default function JudgeSandboxModal({
                   <select
                     value={refSize}
                     onChange={(e) => setRefSize(e.target.value as SizeCode)}
-                    style={{ width: "100%", padding: 6, borderRadius: 6, border: "1px solid #cbd5e1" }}
+                    style={{ width: "100%", padding: 6, borderRadius: 6, border: "1px solid var(--border)" }}
                   >
                     <option value="S">S</option>
                     <option value="M">M</option>
@@ -256,7 +262,7 @@ export default function JudgeSandboxModal({
                     type="number"
                     value={chestCm}
                     onChange={(e) => setChestCm(e.target.value)}
-                    style={{ width: "100%", padding: 6, borderRadius: 6, border: "1px solid #cbd5e1" }}
+                    style={{ width: "100%", padding: 6, borderRadius: 6, border: "1px solid var(--border)" }}
                   />
                 </div>
                 <div>
@@ -265,7 +271,7 @@ export default function JudgeSandboxModal({
                     type="number"
                     value={lengthCm}
                     onChange={(e) => setLengthCm(e.target.value)}
-                    style={{ width: "100%", padding: 6, borderRadius: 6, border: "1px solid #cbd5e1" }}
+                    style={{ width: "100%", padding: 6, borderRadius: 6, border: "1px solid var(--border)" }}
                   />
                 </div>
               </div>
@@ -273,7 +279,7 @@ export default function JudgeSandboxModal({
           </div>
 
           {error && (
-            <div style={{ fontSize: "0.8rem", color: "#be123c", fontWeight: 600 }}>{error}</div>
+            <div style={{ fontSize: "0.8rem", color: "var(--rose-ink)", fontWeight: 600 }}>{error}</div>
           )}
 
           <button type="button" className="tf-primary-indigo-btn" onClick={handleLaunch}>

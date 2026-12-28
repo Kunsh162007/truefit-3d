@@ -8,6 +8,7 @@ import {
   Check,
   CheckCircle2,
   QrCode,
+  RotateCw,
   SlidersHorizontal,
   Sparkles,
   Upload,
@@ -16,14 +17,22 @@ import {
 import { QRCodeSVG } from "qrcode.react";
 import BeforeAfterSlider from "@/components/BeforeAfterSlider";
 import ThreeDTurntable from "@/components/ThreeDTurntable";
+import { resolveProductColorVariant } from "@/lib/catalog";
 import { getClientTryOnCache, setClientTryOnCache } from "@/lib/clientTryOnCache";
 import {
   prepareStandingPhotoInBrowser,
   recolorUpperGarmentOnCanvas,
   renderPracticeCompositePreview,
 } from "@/lib/clientVision";
-import { extractBodyMeasurements } from "@/lib/bodyMath";
+import { extractBodyMeasurements, rescaleBodyMeasurements } from "@/lib/bodyMath";
 import { SavedFitPass, saveFitPass } from "@/lib/fitPassStorage";
+import { evaluateProductFit } from "@/lib/fitEngine";
+import {
+  loadStoredFitPreference,
+  loadStoredHeightCm,
+  saveStoredFitPreference,
+  saveStoredHeightCm,
+} from "@/lib/shopStateStorage";
 import { initTelemetry, trackEvent } from "@/lib/telemetry";
 import {
   BodyMeasurementsCm,
@@ -32,6 +41,7 @@ import {
   FitPreference,
   FitReport,
   GarmentCategory,
+  GuestQuotaStatus,
   PhotoValidationResult,
   ProductItem,
   SIZE_ORDER,
@@ -39,6 +49,8 @@ import {
   ThreeDJobRecord,
   ThreeDMode,
   TryOnJobRecord,
+  getOutfitSlotForCategory,
+  isLowerBodyCategory,
 } from "@/types/truefit";
 
 export interface CustomSandboxSpec {
@@ -55,6 +67,7 @@ export interface FittingRoomDrawerProps {
   product: ProductItem;
   customSandbox?: CustomSandboxSpec | null;
   initialSize: SizeCode;
+  initialColorIdx?: number;
   fitPass: SavedFitPass | null;
   mockMode: boolean;
   onFitPassUpdated: (nextPass: SavedFitPass) => void;
@@ -66,6 +79,9 @@ export interface FittingRoomDrawerProps {
     resultUrl: string;
     createdAt: string;
   }) => void;
+  onGuestQuotaUpdated?: (nextQuota: GuestQuotaStatus) => void;
+  onRequireAuthForTryOnLimit?: () => void;
+  onLayerInOutfitBuilder?: (product: ProductItem, colorIdx: number, size: SizeCode) => void;
   onSelectProductFromOos?: (productId: string) => void;
   onAddToCart: (item: {
     productId: string;
@@ -105,22 +121,36 @@ export default function FittingRoomDrawer({
   product,
   customSandbox,
   initialSize,
+  initialColorIdx = 0,
   fitPass,
   mockMode,
   onFitPassUpdated,
   onSyncTryOnToCloud,
+  onGuestQuotaUpdated,
+  onRequireAuthForTryOnLimit,
+  onLayerInOutfitBuilder,
   onSelectProductFromOos,
   onAddToCart,
   onClose,
 }: FittingRoomDrawerProps) {
-  const [step, setStep] = useState<1 | 2 | 3>(fitPass ? 2 : 1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [consent, setConsent] = useState(Boolean(fitPass));
-  const [heightCm, setHeightCm] = useState(fitPass?.heightCm ?? 170);
+  const [heightCm, setHeightCm] = useState(() => fitPass?.heightCm ?? loadStoredHeightCm() ?? 170);
   const [fitPreference, setFitPreference] = useState<FitPreference>(
-    fitPass?.fitPreference ?? "regular"
+    () => fitPass?.fitPreference ?? loadStoredFitPreference() ?? "regular"
   );
 
-  // Shopper Photo State
+  // Shopper Photo & Local Preprocessing State (never sent to Clothsy until user clicks Send)
+  const [removeBackground, setRemoveBackground] = useState(true);
+  const [rawSourceFile, setRawSourceFile] = useState<File | null>(null);
+  const [pendingPreparedFile, setPendingPreparedFile] = useState<File | null>(null);
+  const [preprocessingSummary, setPreprocessingSummary] = useState<{
+    cropped: boolean;
+    backgroundRemoved: boolean;
+    lightingEnhanced: boolean;
+  } | null>(null);
+  const [sendingToClothsy, setSendingToClothsy] = useState(false);
+
   const [previewDataUrl, setPreviewDataUrl] = useState<string>(fitPass?.previewDataUrl ?? "");
   const [validation, setValidation] = useState<PhotoValidationResult | null>(
     fitPass?.validation ?? null
@@ -149,7 +179,7 @@ export default function FittingRoomDrawer({
   const [stageView, setStageView] = useState<"xray" | "slider">("xray");
   const [displayImageUrl, setDisplayImageUrl] = useState<string>("");
   const [baseTryOnImageUrl, setBaseTryOnImageUrl] = useState<string>("");
-  const [activeColorIdx, setActiveColorIdx] = useState(0);
+  const [activeColorIdx, setActiveColorIdx] = useState(initialColorIdx);
 
   // Out-of-Stock Notify State
   const [notifyContact, setNotifyContact] = useState("");
@@ -160,22 +190,33 @@ export default function FittingRoomDrawer({
   const [threeDJob, setThreeDJob] = useState<ThreeDJobRecord | null>(null);
   const [threeDLoading, setThreeDLoading] = useState(false);
 
-  // Sync if SavedFitPass changes from navbar or initial mount
+  // Hydrate remembered height, fit preference, and saved preprocessed photo across reloads/tabs
   useEffect(() => {
-    if (fitPass && !personImageId) {
+    const storedHeight = loadStoredHeightCm();
+    const storedPref = loadStoredFitPreference();
+
+    if (fitPass) {
+      const nextHeight = storedHeight ?? fitPass.heightCm;
+      const nextPref = storedPref ?? fitPass.fitPreference;
       setConsent(true);
-      setHeightCm(fitPass.heightCm);
-      setFitPreference(fitPass.fitPreference);
+      setHeightCm(nextHeight);
+      setFitPreference(nextPref);
       setPreviewDataUrl(fitPass.previewDataUrl);
       setValidation(fitPass.validation);
-      setBody(fitPass.body);
+      setBody(
+        Math.abs(fitPass.body.heightCm - nextHeight) > 0.5
+          ? rescaleBodyMeasurements(fitPass.body, nextHeight)
+          : fitPass.body
+      );
       setPersonImageId(fitPass.personImageId);
       setPersonHash(fitPass.personHash);
-      setStep(2);
+    } else {
+      if (storedHeight !== null) setHeightCm(storedHeight);
+      if (storedPref !== null) setFitPreference(storedPref);
     }
-  }, [fitPass, personImageId]);
+  }, [fitPass]);
 
-  // Reset product-specific state when user clicks a different SKU or Judge Sandbox item
+  // Reset product-specific state when opening on a SKU — always pause on Step 1 so Clothsy is NEVER called without clicking Send
   useEffect(() => {
     if (!open) return;
     void initTelemetry();
@@ -183,21 +224,13 @@ export default function FittingRoomDrawer({
     setTryOnJob(null);
     setTryOnError(null);
     setThreeDJob(null);
-    setActiveColorIdx(0);
+    setActiveColorIdx(initialColorIdx < product.colors.length ? initialColorIdx : 0);
     setNotifySentMsg(null);
     setDisplayImageUrl("");
     setBaseTryOnImageUrl("");
-    if (personImageId && body) {
-      setStep(2);
-      void runFitAndTryOn({
-        targetSize: undefined,
-        forceOos: false,
-      });
-    } else {
-      setStep(1);
-    }
+    setStep(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, product.id, customSandbox?.previewDataUrl]);
+  }, [open, product.id, initialColorIdx, customSandbox?.previewDataUrl]);
 
   // Stop webcam cleanly on close
   useEffect(() => {
@@ -244,22 +277,71 @@ export default function FittingRoomDrawer({
 
   if (!open) return null;
 
-  async function handleStandingFilePicked(rawFile: File) {
+  function handleHeightChange(nextHeight: number) {
+    setHeightCm(nextHeight);
+    saveStoredHeightCm(nextHeight);
+    if (body) {
+      const rescaled = rescaleBodyMeasurements(body, nextHeight);
+      setBody(rescaled);
+      if (previewDataUrl && validation?.allowed) {
+        const updatedPass: SavedFitPass = {
+          heightCm: nextHeight,
+          fitPreference,
+          personImageId,
+          personHash,
+          expiresAt: fitPass?.expiresAt ?? new Date(Date.now() + 23 * 3600 * 1000).toISOString(),
+          previewDataUrl,
+          body: rescaled,
+          validation,
+          savedAt: new Date().toISOString(),
+        };
+        saveFitPass(updatedPass);
+        onFitPassUpdated(updatedPass);
+      }
+    }
+  }
+
+  function handleFitPreferenceChange(nextPref: FitPreference) {
+    setFitPreference(nextPref);
+    saveStoredFitPreference(nextPref);
+    if (body && previewDataUrl && validation?.allowed) {
+      const updatedPass: SavedFitPass = {
+        heightCm,
+        fitPreference: nextPref,
+        personImageId,
+        personHash,
+        expiresAt: fitPass?.expiresAt ?? new Date(Date.now() + 23 * 3600 * 1000).toISOString(),
+        previewDataUrl,
+        body,
+        validation,
+        savedAt: new Date().toISOString(),
+      };
+      saveFitPass(updatedPass);
+      onFitPassUpdated(updatedPass);
+    }
+  }
+
+  async function handleStandingFilePicked(rawFile: File, overrideRemoveBg?: boolean) {
     if (!consent) {
       setPhotoError("Please tick the 18+ adult permission box first.");
       return;
     }
+    setRawSourceFile(rawFile);
     setPhotoError(null);
     setProcessingPhoto(true);
     try {
-      const prepared = await prepareStandingPhotoInBrowser(rawFile, heightCm);
+      const shouldRemoveBg = overrideRemoveBg ?? removeBackground;
+      const prepared = await prepareStandingPhotoInBrowser(rawFile, heightCm, {
+        removeBackground: shouldRemoveBg,
+      });
       setPreviewDataUrl(prepared.dataUrl);
       setValidation(prepared.validation);
+      setPreprocessingSummary(prepared.preprocessingSummary);
 
       if (!prepared.validation.allowed) {
+        setPendingPreparedFile(null);
         setPhotoError(prepared.validation.message);
         void trackEvent("selfie_blocked", { ok: true, meta: { reason: prepared.validation.code } });
-        // Log blocked selfie on backend so Store Owner View records saved credit
         void fetch("/api/photo/validate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -283,56 +365,123 @@ export default function FittingRoomDrawer({
       if (prepared.usedDepthAnything) {
         void trackEvent("depth_estimated", { ok: true });
       }
+
+      // Stop locally after preprocessing — DO NOT upload or call Clothsy until the user reviews the preprocessed photo and clicks Send!
+      setPendingPreparedFile(prepared.file);
       setBody(prepared.body);
+      setPersonImageId("");
+      setPersonHash("");
 
-      // Silent upload to Clothsy (/api/upload) for 24h reuse
-      const form = new FormData();
-      form.append("photo", prepared.file);
-      form.append("consent", "true");
-      form.append("poseValidation", JSON.stringify(prepared.validation));
-
-      const upRes = await fetch("/api/upload", { method: "POST", body: form });
-      const upJson = (await upRes.json()) as {
-        personImageId?: string;
-        personHash?: string;
-        expiresAt?: string;
-        error?: string;
-      };
-      if (!upRes.ok || !upJson.personImageId) {
-        throw new Error(upJson.error ?? "Photo upload failed.");
-      }
-
-      setPersonImageId(upJson.personImageId);
-      setPersonHash(upJson.personHash ?? "");
+      saveStoredHeightCm(heightCm);
+      saveStoredFitPreference(fitPreference);
 
       if (prepared.body) {
-        const nextPass: SavedFitPass = {
+        const localPass: SavedFitPass = {
           heightCm,
           fitPreference,
-          personImageId: upJson.personImageId,
-          personHash: upJson.personHash ?? "",
-          expiresAt: upJson.expiresAt ?? new Date(Date.now() + 23 * 3600 * 1000).toISOString(),
+          personImageId: "",
+          personHash: "",
+          expiresAt: new Date(Date.now() + 23 * 3600 * 1000).toISOString(),
           previewDataUrl: prepared.dataUrl,
           body: prepared.body,
           validation: prepared.validation,
           savedAt: new Date().toISOString(),
         };
-        saveFitPass(nextPass);
-        onFitPassUpdated(nextPass);
+        saveFitPass(localPass);
+        onFitPassUpdated(localPass);
       }
-
-      setStep(2);
-      await runFitAndTryOn({
-        overrideBody: prepared.body ?? undefined,
-        overrideValidation: prepared.validation,
-        overridePersonImageId: upJson.personImageId,
-        overridePersonHash: upJson.personHash ?? "",
-        overridePreviewUrl: prepared.dataUrl,
-      });
     } catch (err) {
       setPhotoError(err instanceof Error ? err.message : "Could not process photo.");
     } finally {
       setProcessingPhoto(false);
+    }
+  }
+
+  async function handleSendPreprocessedToClothsy() {
+    if (!consent) {
+      setPhotoError("Please tick the 18+ adult permission box first.");
+      return;
+    }
+    if (!previewDataUrl || !body || !validation?.allowed) {
+      setPhotoError("Upload and preprocess a standing photo first.");
+      return;
+    }
+    setPhotoError(null);
+    setSendingToClothsy(true);
+    try {
+      const activeBody =
+        Math.abs(body.heightCm - heightCm) > 0.5
+          ? rescaleBodyMeasurements(body, heightCm)
+          : body;
+
+      let uploadId = personImageId;
+      let uploadHash = personHash;
+      let uploadExpires =
+        fitPass?.expiresAt ?? new Date(Date.now() + 23 * 3600 * 1000).toISOString();
+
+      if (!uploadId) {
+        let fileToUpload = pendingPreparedFile;
+        if (!fileToUpload) {
+          const blobRes = await fetch(previewDataUrl);
+          const blob = await blobRes.blob();
+          fileToUpload = new File([blob], "shopper-standing.jpg", {
+            type: blob.type === "image/png" ? "image/png" : "image/jpeg",
+          });
+        }
+
+        const form = new FormData();
+        form.append("photo", fileToUpload);
+        form.append("consent", "true");
+        form.append("poseValidation", JSON.stringify(validation));
+
+        const upRes = await fetch("/api/upload", { method: "POST", body: form });
+        const upJson = (await upRes.json()) as {
+          personImageId?: string;
+          personHash?: string;
+          expiresAt?: string;
+          error?: string;
+        };
+        if (!upRes.ok || !upJson.personImageId) {
+          throw new Error(upJson.error ?? "Photo upload failed.");
+        }
+
+        uploadId = upJson.personImageId;
+        uploadHash = upJson.personHash ?? "";
+        uploadExpires = upJson.expiresAt ?? uploadExpires;
+        setPersonImageId(uploadId);
+        setPersonHash(uploadHash);
+      }
+
+      saveStoredHeightCm(heightCm);
+      saveStoredFitPreference(fitPreference);
+      const nextPass: SavedFitPass = {
+        heightCm,
+        fitPreference,
+        personImageId: uploadId,
+        personHash: uploadHash,
+        expiresAt: uploadExpires,
+        previewDataUrl,
+        body: activeBody,
+        validation,
+        savedAt: new Date().toISOString(),
+      };
+      saveFitPass(nextPass);
+      onFitPassUpdated(nextPass);
+      setBody(activeBody);
+
+      setStep(2);
+      await runFitAndTryOn({
+        overrideBody: activeBody,
+        overrideValidation: validation,
+        overridePersonImageId: uploadId,
+        overridePersonHash: uploadHash,
+        overridePreviewUrl: previewDataUrl,
+        overrideFitPref: fitPreference,
+      });
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : "Could not send photo to Clothsy AI.");
+    } finally {
+      setSendingToClothsy(false);
     }
   }
 
@@ -414,6 +563,7 @@ export default function FittingRoomDrawer({
   async function runFitAndTryOn(opts?: {
     targetSize?: SizeCode;
     forceOos?: boolean;
+    overrideColorIdx?: number;
     overrideBody?: BodyMeasurementsCm;
     overrideValidation?: PhotoValidationResult;
     overridePersonImageId?: string;
@@ -433,30 +583,35 @@ export default function FittingRoomDrawer({
       return;
     }
 
-    // Re-scale body height cleanly if user changed height slider after upload
+    // Proportionally rescale body measurements if user adjusted height slider
     const scaledBody =
       Math.abs(activeBody.heightCm - heightCm) > 0.5
-        ? extractBodyMeasurements({
-            heightCm,
-            landmarks: [
-              { x: 0.5, y: 0.14, visibility: 0.98 },
-              ...Array.from({ length: 10 }, () => ({ x: 0.5, y: 0.2, visibility: 0.9 })),
-              { x: 0.39, y: activeBody.shoulderYNorm, visibility: 0.98 },
-              { x: 0.61, y: activeBody.shoulderYNorm, visibility: 0.98 },
-              ...Array.from({ length: 10 }, () => ({ x: 0.5, y: 0.4, visibility: 0.9 })),
-              { x: 0.43, y: activeBody.hipYNorm, visibility: 0.96 },
-              { x: 0.57, y: activeBody.hipYNorm, visibility: 0.96 },
-            ],
-          })
+        ? rescaleBodyMeasurements(activeBody, heightCm)
         : activeBody;
 
     setTryOnLoading(true);
     setTryOnError(null);
     setTryOnJob(null);
 
+    const colorIdxToUse = opts?.overrideColorIdx ?? activeColorIdx;
+    const activeSwatch = product.colors[colorIdxToUse] ?? product.colors[0];
+
+    if (!customSandbox) {
+      const resolvedVariant = resolveProductColorVariant(product, colorIdxToUse);
+      const instantReport = evaluateProductFit({
+        body: scaledBody,
+        product: resolvedVariant,
+        fitPreference: activePref,
+      });
+      setFitReport(instantReport);
+      if (!opts?.targetSize) {
+        setSelectedSize(instantReport.recommendedSize);
+      }
+    }
+
     const cacheKeyInput = {
       personHash: activePersonHash || activePersonId,
-      productId: customSandbox ? "custom" : product.id,
+      productId: customSandbox ? "custom" : `${product.id}:${activeSwatch?.name ?? "default"}`,
       size: opts?.targetSize ?? ("AUTO" as SizeCode),
       fitPreference: activePref,
     };
@@ -488,6 +643,7 @@ export default function FittingRoomDrawer({
         personImageId: activePersonId,
         personHash: activePersonHash,
         productId: customSandbox ? undefined : product.id,
+        colorVariant: customSandbox ? undefined : activeSwatch?.name,
         fitPreference: activePref,
         requestedSize: opts?.targetSize,
         body: scaledBody,
@@ -520,8 +676,20 @@ export default function FittingRoomDrawer({
       const startData = (await startRes.json()) as {
         job?: TryOnJobRecord;
         fitReport?: FitReport | null;
+        guestQuota?: GuestQuotaStatus;
         error?: string;
+        code?: string;
       };
+
+      if (startData.guestQuota) {
+        onGuestQuotaUpdated?.(startData.guestQuota);
+      }
+
+      if (startRes.status === 401 && startData.code === "SIGNIN_REQUIRED_TRYON_LIMIT") {
+        onRequireAuthForTryOnLimit?.();
+        setTryOnLoading(false);
+        return;
+      }
 
       if (!startRes.ok || !startData.job) {
         throw new Error(startData.error ?? "Could not run try-on.");
@@ -608,16 +776,23 @@ export default function FittingRoomDrawer({
         return;
       }
 
-      const garmentVisual = customSandbox?.previewDataUrl ?? product.imageUrl;
+      const garmentVisual =
+        customSandbox?.previewDataUrl ??
+        activeSwatch?.tryOnImageUrl ??
+        product.tryOnImageUrl ??
+        activeSwatch?.imageUrl ??
+        product.imageUrl;
       const shownUrl =
         currentJob.mockMode && activePreview
           ? await renderPracticeCompositePreview({
               personDataUrl: activePreview,
               garmentImageUrl: garmentVisual,
               shoulderYNorm: scaledBody.shoulderYNorm,
+              hipYNorm: scaledBody.hipYNorm,
+              isBottomGarment: !customSandbox && isLowerBodyCategory(product.category),
               hemLineYNorm:
                 startData.fitReport?.evaluations[opts?.targetSize ?? startData.fitReport.recommendedSize]
-                  .hemLineYNorm ?? 0.62,
+                  .hemLineYNorm ?? (isLowerBodyCategory(product.category) ? 0.91 : 0.62),
             })
           : currentJob.resultUrl || activePreview;
 
@@ -660,18 +835,37 @@ export default function FittingRoomDrawer({
   async function handleColorSwatchClick(idx: number) {
     setActiveColorIdx(idx);
     void trackEvent("color_swatch_changed", { ok: true, meta: { swatchIndex: idx } });
+    const picked = product.colors[idx];
+    if (!picked) return;
+
+    if (mockMode && previewDataUrl && (picked.tryOnImageUrl || picked.imageUrl)) {
+      const nextComposite = await renderPracticeCompositePreview({
+        personDataUrl: previewDataUrl,
+        garmentImageUrl: picked.tryOnImageUrl ?? picked.imageUrl ?? product.imageUrl,
+        shoulderYNorm: body?.shoulderYNorm,
+        hipYNorm: body?.hipYNorm,
+        isBottomGarment: isLowerBodyCategory(product.category),
+        hemLineYNorm:
+          fitReport?.evaluations[selectedSize]?.hemLineYNorm ??
+          (isLowerBodyCategory(product.category) ? 0.91 : 0.62),
+      });
+      setDisplayImageUrl(nextComposite);
+      return;
+    }
+
     if (!baseTryOnImageUrl) return;
     if (idx === 0) {
       setDisplayImageUrl(baseTryOnImageUrl);
       return;
     }
-    const targetHex = product.colors[idx]?.hex;
+    const targetHex = picked.hex;
     if (!targetHex) return;
     const recolored = await recolorUpperGarmentOnCanvas({
       sourceImageUrl: baseTryOnImageUrl,
       targetHex,
       shoulderYNorm: body?.shoulderYNorm,
       hipYNorm: body?.hipYNorm,
+      region: isLowerBodyCategory(product.category) ? "lower" : "upper",
     });
     setDisplayImageUrl(recolored);
   }
@@ -735,7 +929,19 @@ export default function FittingRoomDrawer({
   const activeEval = fitReport?.evaluations[selectedSize];
   const shoulderDetail = activeEval?.zoneBreakdown[0];
   const shoulderBadge = badgeColors(shoulderDetail?.status ?? "just_right");
-  const photoReady = Boolean(personImageId && body);
+  const photoReady = Boolean(previewDataUrl && body && validation?.allowed);
+  const tryOnStarted = Boolean(displayImageUrl || tryOnLoading || tryOnError || tryOnJob);
+  const previewFitReport =
+    !customSandbox && body
+      ? evaluateProductFit({
+          body:
+            Math.abs(body.heightCm - heightCm) > 0.5
+              ? rescaleBodyMeasurements(body, heightCm)
+              : body,
+          product: resolveProductColorVariant(product, activeColorIdx),
+          fitPreference,
+        })
+      : null;
 
   return (
     <div
@@ -808,9 +1014,9 @@ export default function FittingRoomDrawer({
             <button
               type="button"
               className={`tf-step-tab ${step === 2 ? "active" : ""}`}
-              disabled={!photoReady}
+              disabled={!tryOnStarted}
               onClick={() => {
-                if (photoReady) setStep(2);
+                if (tryOnStarted) setStep(2);
               }}
             >
               2. Fit X-Ray
@@ -819,9 +1025,9 @@ export default function FittingRoomDrawer({
             <button
               type="button"
               className={`tf-step-tab ${step === 3 ? "active" : ""}`}
-              disabled={!photoReady}
+              disabled={!displayImageUrl}
               onClick={() => {
-                if (photoReady) void handleOpen3DSpin();
+                if (displayImageUrl) void handleOpen3DSpin();
               }}
             >
               3. 360° Spin
@@ -893,7 +1099,7 @@ export default function FittingRoomDrawer({
                     min={145}
                     max={205}
                     value={heightCm}
-                    onChange={(e) => setHeightCm(Number(e.target.value))}
+                    onChange={(e) => handleHeightChange(Number(e.target.value))}
                     style={{ width: "100%", accentColor: "#4338ca" }}
                   />
                 </div>
@@ -907,7 +1113,7 @@ export default function FittingRoomDrawer({
                       <button
                         key={pref}
                         type="button"
-                        onClick={() => setFitPreference(pref)}
+                        onClick={() => handleFitPreferenceChange(pref)}
                         style={{
                           padding: "8px 6px",
                           borderRadius: 10,
@@ -950,9 +1156,34 @@ export default function FittingRoomDrawer({
                   Upload 1 Standing Front Photo (Head-to-Hips or Full Body)
                 </div>
                 <p style={{ fontSize: "0.76rem", color: "#64748b", lineHeight: 1.4 }}>
-                  Close-up face selfies are automatically blocked so your credits aren’t wasted.
-                  Tip: wearing your own favorite jeans lets you match your full outfit in 1 credit!
+                  We crop, clean the background, and enhance lighting right in your browser first — nothing is sent to Clothsy AI until you preview the processed photo and click Send.
                 </p>
+
+                <label
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6,
+                    fontSize: "0.76rem",
+                    fontWeight: 600,
+                    color: "#334155",
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={removeBackground}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setRemoveBackground(next);
+                      if (rawSourceFile) {
+                        void handleStandingFilePicked(rawSourceFile, next);
+                      }
+                    }}
+                  />
+                  Remove background (clean studio backdrop) &amp; enhance lighting
+                </label>
 
                 <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
                   <label
@@ -960,7 +1191,7 @@ export default function FittingRoomDrawer({
                     style={{ width: "auto", padding: "10px 14px", fontSize: "0.82rem", cursor: "pointer" }}
                   >
                     <Upload size={15} />
-                    {processingPhoto ? "Checking Photo…" : "Choose Photo"}
+                    {processingPhoto ? "Preprocessing Photo…" : previewDataUrl ? "Choose Different Photo" : "Choose Photo"}
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
@@ -1069,37 +1300,140 @@ export default function FittingRoomDrawer({
                 </div>
               )}
 
-              {/* Photo Gatekeeper Pass Summary */}
-              {validation?.allowed && (
+              {/* Preprocessed Photo Review Card + Explicit Send-to-Clothsy Button */}
+              {validation?.allowed && previewDataUrl && (
                 <div
                   style={{
                     background: "#ecfdf5",
-                    border: "1px solid #a7f3d0",
-                    borderRadius: 12,
-                    padding: "10px 12px",
+                    border: "1.5px solid #6ee7b7",
+                    borderRadius: 14,
+                    padding: "12px 14px",
                     fontSize: "0.78rem",
                     color: "#065f46",
                     display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 8,
+                    flexDirection: "column",
+                    gap: 10,
                   }}
                 >
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                    <CheckCircle2 size={16} />
-                    {validation.message} (Tilt {validation.cameraPitchDeg}°)
-                  </span>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+                    <strong style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.84rem" }}>
+                      <CheckCircle2 size={16} />
+                      Preprocessed Photo Ready for Review
+                    </strong>
+                    <span style={{ fontSize: "0.74rem", fontWeight: 700 }}>
+                      Height: {cmToFeetInches(heightCm)} ({heightCm} cm)
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      background: "#ffffff",
+                      border: "1px solid #d1fae5",
+                      borderRadius: 10,
+                      padding: 10,
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      gap: 8,
+                    }}
+                  >
+                    <img
+                      src={previewDataUrl}
+                      alt="Preprocessed standing photo ready to send"
+                      style={{
+                        maxHeight: 280,
+                        maxWidth: "100%",
+                        objectFit: "contain",
+                        borderRadius: 8,
+                        display: "block",
+                      }}
+                    />
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
+                      <span
+                        style={{
+                          background: "#ecfdf5",
+                          border: "1px solid #a7f3d0",
+                          color: "#047857",
+                          padding: "2px 8px",
+                          borderRadius: 999,
+                          fontSize: "0.7rem",
+                          fontWeight: 700,
+                        }}
+                      >
+                        ✓ {preprocessingSummary?.cropped || validation.autoCropRect ? "Smart Framed" : "Head-to-Toe Preserved"}
+                      </span>
+                      {preprocessingSummary?.backgroundRemoved && (
+                        <span
+                          style={{
+                            background: "#ecfdf5",
+                            border: "1px solid #a7f3d0",
+                            color: "#047857",
+                            padding: "2px 8px",
+                            borderRadius: 999,
+                            fontSize: "0.7rem",
+                            fontWeight: 700,
+                          }}
+                        >
+                          ✓ Background Removed
+                        </span>
+                      )}
+                      <span
+                        style={{
+                          background: "#ecfdf5",
+                          border: "1px solid #a7f3d0",
+                          color: "#047857",
+                          padding: "2px 8px",
+                          borderRadius: 999,
+                          fontSize: "0.7rem",
+                          fontWeight: 700,
+                        }}
+                      >
+                        ✓ Lighting Enhanced
+                      </span>
+                    </div>
+                  </div>
+
+                  {previewFitReport && (
+                    <div
+                      style={{
+                        background: "#ffffff",
+                        border: "1px solid #d1fae5",
+                        borderRadius: 10,
+                        padding: "8px 10px",
+                        fontSize: "0.76rem",
+                        color: "#0f172a",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: 6,
+                      }}
+                    >
+                      <span>
+                        Instant Size Check: <strong>Size {previewFitReport.recommendedSize}</strong> (
+                        {previewFitReport.evaluations[previewFitReport.recommendedSize].badgeLabel} •{" "}
+                        {previewFitReport.evaluations[previewFitReport.recommendedSize].fitScore}%)
+                      </span>
+                      <span style={{ color: "#047857", fontWeight: 700, textTransform: "capitalize" }}>
+                        {fitPreference} fit
+                      </span>
+                    </div>
+                  )}
+
                   <button
                     type="button"
                     className="tf-primary-indigo-btn"
-                    style={{ width: "auto", padding: "6px 12px", fontSize: "0.78rem" }}
-                    onClick={() => {
-                      setStep(2);
-                      void runFitAndTryOn();
-                    }}
+                    disabled={sendingToClothsy || processingPhoto}
+                    onClick={() => void handleSendPreprocessedToClothsy()}
                   >
-                    See Fit &amp; Try-On →
+                    <Sparkles size={16} />
+                    {sendingToClothsy
+                      ? "Sending to Clothsy AI…"
+                      : "Send to Clothsy AI & Start Try-On"}
                   </button>
+                  <div style={{ fontSize: "0.71rem", color: "#047857", textAlign: "center" }}>
+                    Nothing is sent to Clothsy AI until you click the button above.
+                  </div>
                 </div>
               )}
             </div>
@@ -1219,6 +1553,33 @@ export default function FittingRoomDrawer({
                     )}
                   </div>
 
+                  {/* Top-Right Quick Change Photo Button */}
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    style={{
+                      position: "absolute",
+                      top: 12,
+                      right: 12,
+                      zIndex: 8,
+                      background: "rgba(255,255,255,0.92)",
+                      backdropFilter: "blur(6px)",
+                      color: "#0f172a",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: 999,
+                      padding: "5px 10px",
+                      fontSize: "0.74rem",
+                      fontWeight: 700,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 5,
+                      boxShadow: "0 2px 8px rgba(15, 23, 42, 0.08)",
+                    }}
+                  >
+                    <Upload size={12} />
+                    Change Photo
+                  </button>
+
                   {/* Stage Mode Toggle Pill (Fit X-Ray vs Before/After Slider) */}
                   {!tryOnLoading && displayImageUrl && previewDataUrl && (
                     <button
@@ -1261,20 +1622,42 @@ export default function FittingRoomDrawer({
                         textAlign: "center",
                       }}
                     >
-                      <div style={{ fontWeight: 800, fontSize: "1rem", color: "#0f172a" }}>
-                        {tryOnJob?.mockMode
-                          ? "Creating Practice Mode preview…"
-                          : "Draping outfit with Clothsy AI (~15–25s)…"}
+                      <div style={{ fontWeight: 800, fontSize: "1rem", color: "var(--ink)" }}>
+                        Draping outfit with Clothsy AI (~15–25s)…
                       </div>
-                      <div style={{ fontSize: "0.8rem", color: "#475569", marginTop: 6 }}>
+                      <div style={{ fontSize: "0.8rem", color: "var(--muted)", marginTop: 6 }}>
                         Checking size {selectedSize} proportions on your {cmToFeetInches(heightCm)} frame…
                       </div>
                     </div>
                   )}
 
                   {!tryOnLoading && tryOnError && (
-                    <div style={{ padding: 24, textAlign: "center", color: "#be123c" }}>
-                      <strong>{tryOnError}</strong>
+                    <div
+                      style={{
+                        padding: 24,
+                        textAlign: "center",
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        gap: 10,
+                        maxWidth: 380,
+                      }}
+                    >
+                      <strong style={{ color: "#be123c", fontSize: "0.92rem", lineHeight: 1.4 }}>
+                        {tryOnError}
+                      </strong>
+                      <span style={{ fontSize: "0.78rem", color: "var(--muted)", lineHeight: 1.4 }}>
+                        Your standing photo is already saved and 0 credits were used for this failed attempt.
+                      </span>
+                      <button
+                        type="button"
+                        className="tf-primary-indigo-btn"
+                        style={{ width: "auto", padding: "9px 18px", fontSize: "0.84rem" }}
+                        onClick={() => void runFitAndTryOn({ targetSize: selectedSize })}
+                      >
+                        <RotateCw size={15} />
+                        Retry Try-On
+                      </button>
                     </div>
                   )}
 
@@ -1283,7 +1666,7 @@ export default function FittingRoomDrawer({
                       {stageView === "slider" && previewDataUrl ? (
                         <BeforeAfterSlider beforeUrl={previewDataUrl} afterUrl={displayImageUrl} />
                       ) : (
-                        <>
+                        <div className="tf-stage-frame">
                           <img
                             src={displayImageUrl}
                             alt="Virtual try-on preview"
@@ -1294,7 +1677,21 @@ export default function FittingRoomDrawer({
                           {shoulderDetail && (
                             <div
                               className="tf-xray-shoulder-pill"
-                              style={{ background: shoulderBadge.bg, color: shoulderBadge.color }}
+                              style={{
+                                top: `${Math.max(
+                                  8,
+                                  Math.min(
+                                    72,
+                                    Math.round(
+                                      ((isLowerBodyCategory(product.category)
+                                        ? body?.hipYNorm ?? 0.54
+                                        : body?.shoulderYNorm ?? 0.24) * 100)
+                                    )
+                                  )
+                                )}%`,
+                                background: shoulderBadge.bg,
+                                color: shoulderBadge.color,
+                              }}
                             >
                               <span
                                 style={{
@@ -1304,7 +1701,8 @@ export default function FittingRoomDrawer({
                                   background: shoulderBadge.dot,
                                 }}
                               />
-                              Shoulders: {shoulderDetail.summary.split(" (")[0]}
+                              {isLowerBodyCategory(product.category) ? "Waist" : "Shoulders"}:{" "}
+                              {shoulderDetail.summary.split(" (")[0]}
                             </div>
                           )}
 
@@ -1316,11 +1714,12 @@ export default function FittingRoomDrawer({
                             >
                               <div className="tf-hem-dashed" />
                               <span className="tf-hem-pill">
-                                Hem ends here (Size {selectedSize})
+                                {isLowerBodyCategory(product.category) ? "Ankle hem" : "Hem ends here"} (Size{" "}
+                                {selectedSize})
                               </span>
                             </div>
                           )}
-                        </>
+                        </div>
                       )}
                     </>
                   )}
@@ -1342,7 +1741,7 @@ export default function FittingRoomDrawer({
                   }}
                 >
                   <span style={{ fontWeight: 700, color: "#334155" }}>
-                    0-Credit Color Dots ({product.colors[activeColorIdx]?.name})
+                    Option: {product.colors[activeColorIdx]?.name}
                   </span>
                   <div style={{ display: "flex", gap: 7 }}>
                     {product.colors.map((c, idx) => (
@@ -1350,7 +1749,7 @@ export default function FittingRoomDrawer({
                         key={c.name}
                         type="button"
                         onClick={() => void handleColorSwatchClick(idx)}
-                        title={`Preview ${c.name} (0 extra credits)`}
+                        title={`Select ${c.name}`}
                         style={{
                           width: 22,
                           height: 22,
@@ -1414,6 +1813,28 @@ export default function FittingRoomDrawer({
                 </button>
               </div>
 
+              {!customSandbox &&
+                onLayerInOutfitBuilder &&
+                getOutfitSlotForCategory(product.category) !== null && (
+                  <button
+                    type="button"
+                    className="tf-action-chip"
+                    style={{
+                      width: "100%",
+                      justifyContent: "center",
+                      borderRadius: 10,
+                      padding: "8px 12px",
+                    }}
+                    onClick={() => {
+                      onLayerInOutfitBuilder(product, activeColorIdx, selectedSize);
+                      onClose();
+                    }}
+                  >
+                    <Sparkles size={14} />
+                    Pair in Complete Look
+                  </button>
+                )}
+
               {/* Compact Fit Explanation & Model vs You Reality Check */}
               {fitReport && activeEval && (
                 <div
@@ -1437,10 +1858,10 @@ export default function FittingRoomDrawer({
                     </strong>
                     <span style={{ fontSize: "0.7rem", color: "#4338ca", fontWeight: 700 }}>
                       {fitReport.sizingSource === "store_catalog"
-                        ? "Exact Brand Chart"
+                        ? "Brand Size Guide"
                         : fitReport.sizingSource === "exact_custom_cm"
-                        ? "Exact Custom cm"
-                        : "Standard Retail Chart"}
+                        ? "Custom Measurements"
+                        : "Standard Size Guide"}
                     </span>
                   </div>
                   <div>{fitReport.modelVsYouText}</div>
@@ -1470,8 +1891,8 @@ export default function FittingRoomDrawer({
         <div
           style={{
             padding: "12px 22px 16px 22px",
-            borderTop: "1px solid #f1f5f9",
-            background: "#ffffff",
+            borderTop: "1px solid var(--border)",
+            background: "var(--surface)",
           }}
         >
           <button
@@ -1486,7 +1907,10 @@ export default function FittingRoomDrawer({
                 size: selectedSize,
                 fitLabel: activeEval?.badgeLabel ?? "Best Fit",
                 colorName: product.colors[activeColorIdx]?.name ?? "Original",
-                imageUrl: customSandbox?.previewDataUrl ?? product.imageUrl,
+                imageUrl:
+                  customSandbox?.previewDataUrl ??
+                  product.colors[activeColorIdx]?.imageUrl ??
+                  product.imageUrl,
               });
               onClose();
             }}
@@ -1497,11 +1921,11 @@ export default function FittingRoomDrawer({
             style={{
               textAlign: "center",
               fontSize: "0.73rem",
-              color: "#64748b",
+              color: "var(--muted)",
               marginTop: 8,
             }}
           >
-            AI-generated preview{mockMode ? " (Practice Mode)" : ""} • Photo deleted after 24h
+            AI-generated preview (Clothsy AI) • Photo deleted after 24h
           </div>
         </div>
       </aside>

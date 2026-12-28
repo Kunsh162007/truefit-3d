@@ -119,7 +119,7 @@ export default function FriendPollPage({
             <img
               src={data.imageUrl}
               alt={data.label}
-              style={{ width: "100%", aspectRatio: "4 / 4.4", objectFit: "cover", borderRadius: 12, background: "#dfe2e8" }}
+              style={{ width: "100%", aspectRatio: "3 / 4.2", objectFit: "contain", borderRadius: 12, background: "#eef1f6" }}
             />
             <div style={{ fontSize: "0.8rem", fontWeight: 700, color: "#334155" }}>
               {votes} vote{votes === 1 ? "" : "s"} ({pct}%)

@@ -1,18 +1,43 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { Layers, Sparkles, X } from "lucide-react";
 import AuthModal from "@/components/AuthModal";
 import CartDrawer, { CartEntry } from "@/components/CartDrawer";
 import CompareModal from "@/components/CompareModal";
 import FittingRoomDrawer, { CustomSandboxSpec } from "@/components/FittingRoomDrawer";
+import InlineCompareSection from "@/components/InlineCompareSection";
 import JudgeSandboxModal from "@/components/JudgeSandboxModal";
 import Navbar from "@/components/Navbar";
-import ProductDetailSection from "@/components/ProductDetailSection";
+import OutfitBuilderModal from "@/components/OutfitBuilderModal";
 import ProductGrid from "@/components/ProductGrid";
+import Sidebar, { SIDEBAR_CATEGORIES } from "@/components/Sidebar";
 import StoreOwnerModal from "@/components/StoreOwnerModal";
 import { clearClientTryOnCache } from "@/lib/clientTryOnCache";
 import { clearSavedFitPass, loadSavedFitPass, SavedFitPass } from "@/lib/fitPassStorage";
-import { AuthProfileSync, AuthUser, ProductItem, SizeCode } from "@/types/truefit";
+import { hybridSearchProducts } from "@/lib/hybridSearch";
+import {
+  loadStoredCart,
+  loadStoredCompare,
+  loadStoredOutfitSlots,
+  loadStoredTheme,
+  saveStoredCart,
+  saveStoredCompare,
+  saveStoredOutfitSlots,
+  saveStoredTheme,
+  subscribeShopState,
+} from "@/lib/shopStateStorage";
+import {
+  AuthProfileSync,
+  AuthUser,
+  CompareSelection,
+  GuestQuotaStatus,
+  OutfitLayerSelection,
+  OutfitLayerSlot,
+  ProductItem,
+  SizeCode,
+  getOutfitSlotForCategory,
+} from "@/types/truefit";
 
 interface StorefrontClientProps {
   initialProducts: ProductItem[];
@@ -21,36 +46,89 @@ interface StorefrontClientProps {
 export default function StorefrontClient({ initialProducts }: StorefrontClientProps) {
   const [products] = useState<ProductItem[]>(initialProducts);
   const [activeCategory, setActiveCategory] = useState<string>("all");
-  const [selectedProductId, setSelectedProductId] = useState<string>(
-    initialProducts[0]?.id ?? "utility-jacket-green"
-  );
-  const [selectedSize, setSelectedSize] = useState<SizeCode>("M");
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
-  const [mockMode, setMockMode] = useState(true);
-  const [credits, setCredits] = useState<number | null>(100);
+  // Hybrid Search State
+  const [searchInput, setSearchInput] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+
+  // Dark / Light Grayish Theme State
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+
+  // Active product for Fitting Room Drawer & swatch selection
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
+  const [selectedSize] = useState<SizeCode>("M");
+  const [selectedColorIdx, setSelectedColorIdx] = useState<number>(0);
+
+  const [mockMode, setMockMode] = useState(false);
+  const [credits, setCredits] = useState<number | null>(20);
   const [liveKeyValid, setLiveKeyValid] = useState(false);
   const [liveCreditsRemaining, setLiveCreditsRemaining] = useState<number | null>(null);
   const [fitPass, setFitPass] = useState<SavedFitPass | null>(null);
 
-  // Auth State (optional guest-friendly cloud sync)
+  // Google Gmail Auth + 3-Item Free Guest Try-On Quota State
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authProfile, setAuthProfile] = useState<AuthProfileSync | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authReason, setAuthReason] = useState<string | null>(null);
+  const [googleClientIdConfigured, setGoogleClientIdConfigured] = useState(false);
+  const [guestQuota, setGuestQuota] = useState<GuestQuotaStatus>({
+    used: 0,
+    limit: 3,
+    remaining: 3,
+    triedItems: [],
+  });
 
-  // Drawer & Modals
+  // Drawer, Multi-Color/Outfit Comparison & Modals
   const [fittingRoomOpen, setFittingRoomOpen] = useState(false);
   const [customSandbox, setCustomSandbox] = useState<CustomSandboxSpec | null>(null);
   const [judgeModalOpen, setJudgeModalOpen] = useState(false);
-  const [compareIds, setCompareIds] = useState<string[]>(
-    initialProducts.slice(0, 2).map((p) => p.id)
-  );
+  const [outfitSlots, setOutfitSlots] = useState<Partial<Record<OutfitLayerSlot, OutfitLayerSelection>>>({});
+  const [outfitModalOpen, setOutfitModalOpen] = useState(false);
+  const [compareItems, setCompareItems] = useState<CompareSelection[]>([]);
+  const [compareMode, setCompareMode] = useState(false);
+  const [compareExpanded, setCompareExpanded] = useState(false);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [insightsOpen, setInsightsOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartEntry[]>([]);
+  const [storageReady, setStorageReady] = useState(false);
 
   useEffect(() => {
     setFitPass(loadSavedFitPass());
+    setCartItems(loadStoredCart());
+    setCompareItems(loadStoredCompare());
+    setOutfitSlots(loadStoredOutfitSlots());
+
+    const storedTheme = loadStoredTheme();
+    if (storedTheme) {
+      setTheme(storedTheme);
+      document.documentElement.dataset.theme = storedTheme;
+    }
+
+    try {
+      const qParam = new URLSearchParams(window.location.search).get("q");
+      if (qParam && qParam.trim()) {
+        setSearchInput(qParam.trim());
+        setAppliedSearch(qParam.trim());
+      }
+    } catch {
+      // Ignore URL errors
+    }
+
+    setStorageReady(true);
+
+    const unsubscribe = subscribeShopState(() => {
+      setFitPass(loadSavedFitPass());
+      setCartItems(loadStoredCart());
+      setCompareItems(loadStoredCompare());
+      setOutfitSlots(loadStoredOutfitSlots());
+      const syncedTheme = loadStoredTheme();
+      if (syncedTheme) {
+        setTheme(syncedTheme);
+        document.documentElement.dataset.theme = syncedTheme;
+      }
+    });
 
     fetch("/api/health")
       .then((r) => r.json())
@@ -75,31 +153,119 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
 
     fetch("/api/auth/me")
       .then((r) => r.json())
-      .then((data: { authenticated?: boolean; user?: AuthUser | null; profile?: AuthProfileSync | null }) => {
-        if (data.authenticated && data.user) {
-          setAuthUser(data.user);
-          setAuthProfile(data.profile ?? null);
+      .then(
+        (data: {
+          authenticated?: boolean;
+          user?: AuthUser | null;
+          profile?: AuthProfileSync | null;
+          guestQuota?: GuestQuotaStatus;
+          googleClientIdConfigured?: boolean;
+        }) => {
+          if (data.authenticated && data.user) {
+            setAuthUser(data.user);
+            setAuthProfile(data.profile ?? null);
+          }
+          if (data.guestQuota) setGuestQuota(data.guestQuota);
+          if (typeof data.googleClientIdConfigured === "boolean") {
+            setGoogleClientIdConfigured(data.googleClientIdConfigured);
+          }
         }
-      })
+      )
       .catch(() => {});
+
+    return unsubscribe;
   }, []);
 
-  const filteredProducts = products.filter((p) => {
+  useEffect(() => {
+    if (!storageReady) return;
+    saveStoredCart(cartItems);
+  }, [cartItems, storageReady]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    saveStoredCompare(compareItems);
+  }, [compareItems, storageReady]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    saveStoredOutfitSlots(outfitSlots);
+  }, [outfitSlots, storageReady]);
+
+  function handleToggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    saveStoredTheme(next);
+  }
+
+  function requireSignInForCompare(): boolean {
+    if (authUser) return true;
+    setAuthReason(
+      "Sign in with your Google Gmail account to compare outfits or different colors of the same product."
+    );
+    setAuthModalOpen(true);
+    return false;
+  }
+
+  function canStartTryOnForItem(itemKey: string): boolean {
+    if (authUser) return true;
+    if (guestQuota.triedItems.includes(itemKey) || guestQuota.remaining > 0) return true;
+    setAuthReason(
+      `Free guest try-on covers ${guestQuota.limit} outfits. Sign in with Google Gmail to keep trying on more clothes!`
+    );
+    setAuthModalOpen(true);
+    return false;
+  }
+
+  const categoryProducts = products.filter((p) => {
     if (activeCategory === "all") return true;
+    if (activeCategory === "party") return p.occasions.includes("Party");
     return p.category === activeCategory;
   });
 
-  const activeProduct =
-    products.find((p) => p.id === selectedProductId) ??
-    filteredProducts[0] ??
-    products[0] ??
-    null;
+  const searchResult = hybridSearchProducts(categoryProducts, appliedSearch);
+  const filteredProducts = searchResult.items;
 
-  function handleToggleCompare(id: string) {
-    setCompareIds((prev) => {
-      if (prev.includes(id)) return prev.filter((x) => x !== id);
-      if (prev.length >= 2) return [prev[1], id];
-      return [...prev, id];
+  const activeProduct =
+    selectedProductId !== null ? products.find((p) => p.id === selectedProductId) ?? null : null;
+  const drawerProduct = activeProduct ?? products[0] ?? null;
+  const compareKeys = compareItems.map((c) => c.key);
+  const selectedLayeredSlots: Partial<Record<OutfitLayerSlot, OutfitLayerSelection>> = {};
+  for (const sel of compareItems) {
+    const p = products.find((item) => item.id === sel.productId);
+    const slot = p ? getOutfitSlotForCategory(p.category) : null;
+    if (p && slot) {
+      selectedLayeredSlots[slot] = { slot, productId: p.id, colorIdx: sel.colorIdx };
+    }
+  }
+  const layeredPieceCount = Object.keys(selectedLayeredSlots).length;
+  const outfitCount = (["bottom", "top", "outer"] as OutfitLayerSlot[]).filter((s) =>
+    Boolean(outfitSlots[s])
+  ).length;
+
+  function handleOpenOutfitBuilder(
+    seed?: Partial<Record<OutfitLayerSlot, OutfitLayerSelection>>,
+    replaceAll = false
+  ) {
+    if (replaceAll && seed) {
+      setOutfitSlots(seed);
+    } else if (seed) {
+      setOutfitSlots((prev) => ({ ...prev, ...seed }));
+    }
+    setOutfitModalOpen(true);
+  }
+
+  function handleToggleCompare(productId: string, colorIdx = 0) {
+    const key = `${productId}::${colorIdx}`;
+    setCompareItems((prev) => {
+      if (prev.some((x) => x.key === key)) {
+        const next = prev.filter((x) => x.key !== key);
+        if (next.length < 2) setCompareExpanded(false);
+        return next;
+      }
+      const nextItem: CompareSelection = { key, productId, colorIdx };
+      if (prev.length < 4) return [...prev, nextItem];
+      return [...prev.slice(1), nextItem];
     });
   }
 
@@ -156,73 +322,431 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
   }
 
   return (
-    <div>
+    <div style={{ paddingBottom: compareItems.length > 0 ? 84 : 20 }}>
       <Navbar
-        activeCategory={activeCategory}
-        onCategoryChange={setActiveCategory}
-        compareCount={compareIds.length}
+        searchQuery={searchInput}
+        onSearchQueryChange={(val) => {
+          setSearchInput(val);
+          if (!val.trim()) setAppliedSearch("");
+        }}
+        onSubmitSearch={(e) => {
+          e.preventDefault();
+          setAppliedSearch(searchInput.trim());
+        }}
+        onClearSearch={() => {
+          setSearchInput("");
+          setAppliedSearch("");
+        }}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
         cartCount={cartItems.length}
-        hasSavedFitPass={Boolean(fitPass)}
-        mockMode={mockMode}
-        credits={credits}
-        liveKeyValid={liveKeyValid}
-        liveCreditsRemaining={liveCreditsRemaining}
         authUser={authUser}
-        onOpenJudgeSandbox={() => setJudgeModalOpen(true)}
-        onOpenCompare={() => setCompareModalOpen(true)}
-        onOpenInsights={() => setInsightsOpen(true)}
-        onOpenAuth={() => setAuthModalOpen(true)}
+        onToggleMobileSidebar={() => setMobileSidebarOpen((v) => !v)}
+        onOpenAuth={() => {
+          setAuthReason(null);
+          setAuthModalOpen(true);
+        }}
         onOpenCart={() => setCartOpen(true)}
-        onForgetMe={handleForgetMe}
       />
 
-      <main className="tf-main">
-        {activeProduct ? (
-          <>
-            <ProductDetailSection
-              product={activeProduct}
-              selectedSize={selectedSize}
-              onSelectSize={setSelectedSize}
-              onOpenFittingRoom={(prod) => {
-                setCustomSandbox(null);
-                setSelectedProductId(prod.id);
-                setFittingRoomOpen(true);
-              }}
-            />
+      <div className="tf-shell">
+        <Sidebar
+          openMobile={mobileSidebarOpen}
+          onCloseMobile={() => setMobileSidebarOpen(false)}
+          products={products}
+          activeCategory={activeCategory}
+          onCategoryChange={setActiveCategory}
+          compareCount={compareItems.length}
+          compareMode={compareMode}
+          outfitCount={outfitCount}
+          hasSavedFitPass={Boolean(fitPass)}
+          credits={credits}
+          liveCreditsRemaining={liveCreditsRemaining}
+          authUser={authUser}
+          guestQuota={guestQuota}
+          onOpenJudgeSandbox={() => {
+            if (!canStartTryOnForItem("custom:outfit")) return;
+            setJudgeModalOpen(true);
+          }}
+          onOpenOutfitBuilder={() => handleOpenOutfitBuilder()}
+          onOpenCompare={() => {
+            if (!requireSignInForCompare()) return;
+            if (compareItems.length >= 2) {
+              setCompareExpanded(true);
+              setCompareMode(false);
+              setTimeout(() => {
+                document.getElementById("inline-compare-section")?.scrollIntoView({ behavior: "smooth" });
+              }, 60);
+            } else {
+              setCompareMode((v) => !v);
+              setTimeout(() => {
+                document.getElementById("catalog-grid-section")?.scrollIntoView({ behavior: "smooth" });
+              }, 60);
+            }
+          }}
+          onOpenInsights={() => setInsightsOpen(true)}
+          onForgetMe={handleForgetMe}
+        />
 
-            <ProductGrid
-              products={filteredProducts}
-              selectedProductId={activeProduct.id}
-              compareIds={compareIds}
-              onSelectProduct={(prod) => {
-                setSelectedProductId(prod.id);
-                window.scrollTo({ top: 0, behavior: "smooth" });
+        <main className="tf-main-content">
+          {/* Active Search Summary Strip */}
+          {appliedSearch && (
+            <div
+              style={{
+                background: "var(--surface)",
+                border: "1px solid var(--border)",
+                borderRadius: 12,
+                padding: "10px 14px",
+                marginBottom: 18,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+                flexWrap: "wrap",
               }}
-              onOpenFittingRoom={(prod) => {
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.82rem" }}>
+                <Sparkles size={15} color="var(--ink)" />
+                <span>
+                  Showing <strong>{filteredProducts.length}</strong> result
+                  {filteredProducts.length === 1 ? "" : "s"} for <strong>“{appliedSearch}”</strong>
+                </span>
+              </div>
+              <button
+                type="button"
+                className="tf-action-chip"
+                onClick={() => {
+                  setSearchInput("");
+                  setAppliedSearch("");
+                }}
+              >
+                <X size={13} /> Clear Search
+              </button>
+            </div>
+          )}
+
+          {/* Inline Multi-Outfit & Multi-Color Comparison */}
+          {compareExpanded && compareItems.length >= 2 && (
+            <InlineCompareSection
+              products={products}
+              compareItems={compareItems}
+              fitPass={fitPass}
+              onRemoveCompareKey={(key) => {
+                setCompareItems((prev) => {
+                  const next = prev.filter((x) => x.key !== key);
+                  if (next.length < 2) setCompareExpanded(false);
+                  return next;
+                });
+              }}
+              onAddCompareSelection={(sel) => {
+                if (!requireSignInForCompare()) return;
+                setCompareItems((prev) =>
+                  prev.some((x) => x.key === sel.key) || prev.length >= 4 ? prev : [...prev, sel]
+                );
+              }}
+              onReplaceCompareSelection={(index, nextSel) => {
+                setCompareItems((prev) => {
+                  const next = prev.slice();
+                  next[index] = nextSel;
+                  const seen = new Set<string>();
+                  return next.filter((item) => {
+                    if (seen.has(item.key)) return false;
+                    seen.add(item.key);
+                    return true;
+                  });
+                });
+              }}
+              onClearCompare={() => {
+                setCompareItems([]);
+                setCompareExpanded(false);
+              }}
+              onCloseCompare={() => setCompareExpanded(false)}
+              onOpenFittingRoom={(prod, cIdx) => {
+                if (!canStartTryOnForItem(prod.id)) return;
                 setCustomSandbox(null);
                 setSelectedProductId(prod.id);
+                setSelectedColorIdx(cIdx);
                 setFittingRoomOpen(true);
               }}
-              onToggleCompare={handleToggleCompare}
+              onRequireAuth={() => {
+                setAuthReason("Sign in with Google Gmail to compare outfits on yourself.");
+                setAuthModalOpen(true);
+              }}
+              onRequirePhoto={() => {
+                setCustomSandbox(null);
+                setFittingRoomOpen(true);
+              }}
             />
-          </>
-        ) : (
-          <div style={{ padding: "60px 20px", textAlign: "center", color: "#64748b" }}>
-            No garments found in catalog.
+          )}
+
+          <div id="catalog-grid-section">
+            {compareMode && (
+              <div
+                style={{
+                  background: "var(--surface)",
+                  border: "1.5px solid var(--border-strong)",
+                  borderRadius: 12,
+                  padding: "10px 14px",
+                  marginBottom: 14,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 10,
+                  flexWrap: "wrap",
+                }}
+              >
+                <div style={{ fontSize: "0.84rem", color: "var(--ink)", fontWeight: 600 }}>
+                  Long-press 2 to 4 product images below to select items ({compareItems.length} selected).
+                </div>
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  {compareItems.length >= 2 && (
+                    <button
+                      type="button"
+                      className="tf-primary-indigo-btn"
+                      style={{ width: "auto", padding: "7px 14px", fontSize: "0.8rem" }}
+                      onClick={() => {
+                        if (!requireSignInForCompare()) return;
+                        setCompareExpanded(true);
+                        setCompareMode(false);
+                        setTimeout(() => {
+                          document.getElementById("inline-compare-section")?.scrollIntoView({ behavior: "smooth" });
+                        }, 60);
+                      }}
+                    >
+                      <Layers size={14} />
+                      Compare ({compareItems.length})
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="tf-action-chip"
+                    onClick={() => setCompareMode(false)}
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {filteredProducts.length > 0 ? (
+              <ProductGrid
+                products={filteredProducts}
+                categoryTitle={
+                  activeCategory === "all"
+                    ? "Featured Collection"
+                    : SIDEBAR_CATEGORIES.find((c) => c.id === activeCategory)?.label ?? "Collection"
+                }
+                compareKeys={compareKeys}
+                compareMode={compareMode}
+                onOpenFittingRoom={(prod, cIdx = 0) => {
+                  if (!canStartTryOnForItem(prod.id)) return;
+                  setCustomSandbox(null);
+                  setSelectedProductId(prod.id);
+                  setSelectedColorIdx(cIdx);
+                  setFittingRoomOpen(true);
+                }}
+                onToggleCompare={handleToggleCompare}
+                onToggleCompareMode={() => setCompareMode((v) => !v)}
+                onOpenOutfitBuilder={() => handleOpenOutfitBuilder()}
+              />
+            ) : (
+              <div
+                style={{
+                  padding: "60px 20px",
+                  textAlign: "center",
+                  color: "var(--muted)",
+                  background: "var(--surface)",
+                  border: "1px solid var(--border)",
+                  borderRadius: 16,
+                }}
+              >
+                No outfits matched {appliedSearch ? `“${appliedSearch}”` : "this category"}. Try broadening your search or clearing filters.
+              </div>
+            )}
           </div>
-        )}
-      </main>
+        </main>
+      </div>
 
-      {activeProduct && (
+      {/* Floating Multi-Select Compare Tray */}
+      {compareItems.length > 0 && !fittingRoomOpen && (
+        <div
+          role="region"
+          aria-label="Selected outfits for comparison"
+          style={{
+            position: "fixed",
+            bottom: 16,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 45,
+            background: "var(--accent)",
+            color: "var(--accent-contrast)",
+            border: "1px solid var(--border-strong)",
+            borderRadius: 16,
+            padding: "10px 14px",
+            boxShadow: "0 14px 36px var(--shadow-strong)",
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            flexWrap: "wrap",
+            maxWidth: "calc(100vw - 24px)",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            {compareItems.map((sel) => {
+              const p = products.find((item) => item.id === sel.productId);
+              if (!p) return null;
+              const sw = p.colors[sel.colorIdx] ?? p.colors[0];
+              return (
+                <div
+                  key={sel.key}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    background: "rgba(128, 128, 128, 0.22)",
+                    borderRadius: 10,
+                    padding: "4px 8px 4px 4px",
+                    fontSize: "0.74rem",
+                    fontWeight: 600,
+                  }}
+                >
+                  <img
+                    src={sw?.imageUrl ?? p.imageUrl}
+                    alt={p.displayTitle}
+                    style={{ width: 26, height: 32, objectFit: "cover", borderRadius: 6 }}
+                  />
+                  <span style={{ maxWidth: 130, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {p.displayTitle} ({sw?.name ?? "Default"})
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${p.displayTitle}`}
+                    onClick={() => handleToggleCompare(sel.productId, sel.colorIdx)}
+                    style={{
+                      border: "none",
+                      background: "transparent",
+                      color: "var(--accent-contrast)",
+                      display: "inline-flex",
+                    }}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto" }}>
+            <button
+              type="button"
+              onClick={() => {
+                setCompareItems([]);
+                setCompareExpanded(false);
+              }}
+              style={{
+                border: "1px solid var(--border-strong)",
+                background: "transparent",
+                color: "var(--accent-contrast)",
+                borderRadius: 9,
+                padding: "7px 10px",
+                fontSize: "0.76rem",
+                fontWeight: 600,
+              }}
+            >
+              Clear
+            </button>
+
+            {layeredPieceCount >= 2 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const firstUnTried = Object.values(selectedLayeredSlots).find(
+                    (entry) => entry && !guestQuota.triedItems.includes(entry.productId)
+                  );
+                  if (firstUnTried && !canStartTryOnForItem(firstUnTried.productId)) return;
+                  setCompareMode(false);
+                  handleOpenOutfitBuilder(selectedLayeredSlots, true);
+                }}
+                style={{
+                  border: "none",
+                  background: "var(--emerald-soft)",
+                  color: "var(--emerald-ink)",
+                  borderRadius: 10,
+                  padding: "8px 14px",
+                  fontSize: "0.8rem",
+                  fontWeight: 800,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                <Sparkles size={14} />
+                Try Together ({layeredPieceCount})
+              </button>
+            )}
+
+            {compareItems.length >= 2 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!requireSignInForCompare()) return;
+                  setCompareExpanded(true);
+                  setCompareMode(false);
+                  setTimeout(() => {
+                    document.getElementById("inline-compare-section")?.scrollIntoView({ behavior: "smooth" });
+                  }, 60);
+                }}
+                style={{
+                  border: "none",
+                  background: "var(--surface)",
+                  color: "var(--ink)",
+                  borderRadius: 10,
+                  padding: "8px 14px",
+                  fontSize: "0.8rem",
+                  fontWeight: 800,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                <Layers size={14} />
+                {compareExpanded ? "View Comparison ↑" : `Compare (${compareItems.length}) →`}
+              </button>
+            ) : (
+              <span style={{ fontSize: "0.76rem", opacity: 0.85, fontWeight: 600 }}>
+                Long-press another image to try together or compare
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {drawerProduct && (
         <FittingRoomDrawer
           open={fittingRoomOpen}
-          product={activeProduct}
+          product={drawerProduct}
           customSandbox={customSandbox}
           initialSize={selectedSize}
+          initialColorIdx={selectedColorIdx}
           fitPass={fitPass}
           mockMode={mockMode}
           onFitPassUpdated={handleSyncFitPassToCloud}
           onSyncTryOnToCloud={handleSyncTryOnToCloud}
+          onGuestQuotaUpdated={(nextQuota) => setGuestQuota(nextQuota)}
+          onRequireAuthForTryOnLimit={() => {
+            setFittingRoomOpen(false);
+            setAuthReason(
+              `Free guest try-on covers ${guestQuota.limit} outfits. Sign in with Google Gmail to keep trying on more clothes!`
+            );
+            setAuthModalOpen(true);
+          }}
+          onLayerInOutfitBuilder={(prod, cIdx, sz) => {
+            const slot = getOutfitSlotForCategory(prod.category);
+            if (!slot) return;
+            handleOpenOutfitBuilder({
+              [slot]: { slot, productId: prod.id, colorIdx: cIdx, size: sz },
+            });
+          }}
           onSelectProductFromOos={(id) => {
             setCustomSandbox(null);
             setSelectedProductId(id);
@@ -242,9 +766,12 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
         open={authModalOpen}
         user={authUser}
         profile={authProfile}
+        reasonMessage={authReason}
+        googleClientIdConfigured={googleClientIdConfigured}
         onAuthChanged={(u, prof) => {
           setAuthUser(u);
           setAuthProfile(prof);
+          if (u) setAuthReason(null);
         }}
         onClose={() => setAuthModalOpen(false)}
       />
@@ -258,10 +785,48 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
         }}
       />
 
+      <OutfitBuilderModal
+        open={outfitModalOpen}
+        products={products}
+        slots={outfitSlots}
+        fitPass={fitPass}
+        mockMode={mockMode}
+        onUpdateSlot={(slot, sel) =>
+          setOutfitSlots((prev) => {
+            const copy = { ...prev };
+            if (!sel) delete copy[slot];
+            else copy[slot] = sel;
+            return copy;
+          })
+        }
+        onFitPassUpdated={handleSyncFitPassToCloud}
+        onGuestQuotaUpdated={(nextQuota) => setGuestQuota(nextQuota)}
+        onRequireAuthForTryOnLimit={() => {
+          setOutfitModalOpen(false);
+          setAuthReason(
+            `Free guest try-on covers ${guestQuota.limit} outfits. Sign in with Google Gmail to keep trying on more clothes!`
+          );
+          setAuthModalOpen(true);
+        }}
+        onSyncTryOnToCloud={handleSyncTryOnToCloud}
+        onAddOutfitToCart={(entries) => {
+          const ts = Date.now();
+          setCartItems((prev) => [
+            ...prev,
+            ...entries.map((e, idx) => ({
+              ...e,
+              key: `${e.productId}-${e.size}-${ts}-${idx}`,
+            })),
+          ]);
+          setCartOpen(true);
+        }}
+        onClose={() => setOutfitModalOpen(false)}
+      />
+
       <CompareModal
         open={compareModalOpen}
         products={products}
-        compareIds={compareIds}
+        compareIds={compareItems.map((c) => c.productId)}
         fitPass={fitPass}
         onClose={() => setCompareModalOpen(false)}
         onRequirePhoto={() => {

@@ -5,12 +5,24 @@ import {
   getUserProfileSync,
   saveUserProfileSync,
 } from "@/lib/auth";
+import { getGuestTryOnQuota } from "@/lib/guestQuota";
 import { BodyMeasurementsCm, FitPreference, TryOnHistoryItem } from "@/types/truefit";
 
 export async function GET(req: NextRequest) {
   const session = getSessionFromRequest(req);
+  const googleClientIdConfigured = Boolean(
+    (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || "").trim()
+  );
+  const guestQuota = await getGuestTryOnQuota(req);
+
   if (!session) {
-    return NextResponse.json({ authenticated: false, user: null, profile: null });
+    return NextResponse.json({
+      authenticated: false,
+      user: null,
+      profile: null,
+      guestQuota,
+      googleClientIdConfigured,
+    });
   }
   const profile = await getUserProfileSync(session.sub);
   return NextResponse.json({
@@ -20,8 +32,12 @@ export async function GET(req: NextRequest) {
       name: session.name,
       email: session.email,
       role: session.role,
+      avatarUrl: session.avatarUrl,
+      authProvider: session.authProvider,
     },
     profile,
+    guestQuota,
+    googleClientIdConfigured,
   });
 }
 

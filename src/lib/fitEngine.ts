@@ -12,6 +12,7 @@ import {
   SizingSource,
   StockPreCheckResult,
   ZoneEaseDetail,
+  isLowerBodyCategory,
 } from "@/types/truefit";
 
 function clamp(val: number, min: number, max: number): number {
@@ -78,6 +79,87 @@ function evaluateSingleSize(
   product: ProductItem
 ): SizeFitEvaluation {
   const spec = product.sizes[size];
+  const isLowerBody = isLowerBodyCategory(product.category) || Boolean(spec.waistCm);
+
+  if (isLowerBody) {
+    const garmentWaistCm = spec.waistCm ?? spec.chestCm;
+    const stretchBuf = product.fabricFeel.stretch === 3 ? -1.5 : product.fabricFeel.stretch === 2 ? -0.5 : 0;
+    const waistEaseCm = Number((garmentWaistCm - body.waistCircumferenceCm).toFixed(1));
+    const inseamCm = spec.inseamCm ?? Number((spec.lengthCm * 0.74).toFixed(1));
+    const inseamEaseCm = Number((inseamCm - body.inseamLengthCm).toFixed(1));
+    const targetWaistEase =
+      product.intendedFit === "slim" ? 2.5 : product.intendedFit === "oversized" ? 7.5 : 4.5;
+
+    let badge: FitBadge = "just_right";
+    if (waistEaseCm < -1.5 + stretchBuf) badge = "too_tight";
+    else if (waistEaseCm < 2.0 + stretchBuf) badge = "fitted_snug";
+    else if (waistEaseCm <= 7.5 + Math.max(0, stretchBuf)) badge = "just_right";
+    else badge = "relaxed_loose";
+
+    const fitScore = Math.round(
+      clamp(
+        99 - Math.abs(waistEaseCm - targetWaistEase) * 4.2 - Math.max(0, Math.abs(inseamEaseCm) - 3) * 2.0,
+        35,
+        99
+      )
+    );
+
+    const legSpanNorm = Math.max(0.92 - body.hipYNorm, 0.32);
+    const hemLineYNorm = Number(
+      clamp(body.hipYNorm + (inseamCm / Math.max(body.inseamLengthCm, 58)) * legSpanNorm, 0.62, 0.96).toFixed(4)
+    );
+    const hemPlacementLabel =
+      inseamEaseCm < -3.5
+        ? "Cropped above ankle"
+        : inseamEaseCm <= 2.5
+        ? "Clean ankle break"
+        : "Relaxed stack at shoe";
+
+    const waistStatus = badge;
+    const hipStatus: FitBadge =
+      waistEaseCm < -1.5 ? "too_tight" : waistEaseCm <= 8.0 ? "just_right" : "relaxed_loose";
+    const inseamStatus: FitBadge =
+      Math.abs(inseamEaseCm) <= 3.5 ? "just_right" : inseamEaseCm < 0 ? "fitted_snug" : "relaxed_loose";
+
+    const zoneBreakdown: ZoneEaseDetail[] = [
+      {
+        zone: "waist",
+        easeCm: waistEaseCm,
+        status: waistStatus,
+        summary:
+          waistEaseCm < 0
+            ? `Snug waist (${waistEaseCm.toFixed(1)} cm)`
+            : `Comfy waist (+${waistEaseCm.toFixed(1)} cm room)`,
+      },
+      {
+        zone: "hips",
+        easeCm: waistEaseCm,
+        status: hipStatus,
+        summary: `${Math.round(spec.chestCm)} cm seat / hip room`,
+      },
+      {
+        zone: "inseam",
+        easeCm: inseamEaseCm,
+        status: inseamStatus,
+        summary: `${inseamCm} cm inseam (${hemPlacementLabel})`,
+      },
+    ];
+
+    return {
+      size,
+      inStock: spec.inStock,
+      badge,
+      badgeLabel: badgeToLabel(badge),
+      fitScore,
+      shoulderEaseCm: waistEaseCm,
+      chestEaseCm: waistEaseCm,
+      lengthCm: spec.lengthCm,
+      hemLineYNorm,
+      hemPlacementLabel,
+      zoneBreakdown,
+    };
+  }
+
   const garmentChestCm = normalizeChestCircumference(spec.chestCm);
   const chestEaseCm = Number((garmentChestCm - body.chestCircumferenceCm).toFixed(1));
   const shoulderEaseCm = Number((spec.shoulderCm - body.shoulderWidthCm).toFixed(1));
@@ -265,7 +347,8 @@ export function evaluateProductFit(params: {
   }
 
   const chosenEval = evaluations[recommendedSize];
-  let modelVsYouText = `On your ${Math.round(body.heightCm)} cm frame, Size ${recommendedSize} (${chosenEval.hemPlacementLabel.toLowerCase()}, ${chosenEval.lengthCm} cm long) gives +${Math.max(0, chosenEval.chestEaseCm).toFixed(0)} cm chest room.`;
+  const roomLabel = isLowerBodyCategory(product.category) ? "waist room" : "chest room";
+  let modelVsYouText = `On your ${Math.round(body.heightCm)} cm frame, Size ${recommendedSize} (${chosenEval.hemPlacementLabel.toLowerCase()}, ${chosenEval.lengthCm} cm long) gives +${Math.max(0, chosenEval.chestEaseCm).toFixed(0)} cm ${roomLabel}.`;
 
   if (product.modelReference) {
     const modelHeightDiffCm = Number((product.modelReference.modelHeightCm - body.heightCm).toFixed(0));
@@ -275,7 +358,7 @@ export function evaluateProductFit(params: {
         : modelHeightDiffCm > 0
         ? `${Math.round(modelHeightDiffCm * 0.35)} cm lower than on the ${product.modelReference.modelHeightCm} cm model`
         : `${Math.round(Math.abs(modelHeightDiffCm) * 0.35)} cm higher than on the ${product.modelReference.modelHeightCm} cm model`;
-    modelVsYouText = `On your ${Math.round(body.heightCm)} cm frame, Size ${recommendedSize} (${chosenEval.hemPlacementLabel.toLowerCase()}) lands ${hemDeltaNote}, with +${Math.max(0, chosenEval.chestEaseCm).toFixed(0)} cm chest room.`;
+    modelVsYouText = `On your ${Math.round(body.heightCm)} cm frame, Size ${recommendedSize} (${chosenEval.hemPlacementLabel.toLowerCase()}) lands ${hemDeltaNote}, with +${Math.max(0, chosenEval.chestEaseCm).toFixed(0)} cm ${roomLabel}.`;
   }
 
   // Out-of-Stock Pre-Check
@@ -332,9 +415,11 @@ export function evaluateProductFit(params: {
 export function buildClothsyPromptTitle(
   product: ProductItem,
   fitPreference: FitPreference,
-  chosenSize: SizeCode
+  chosenSize: SizeCode,
+  isLayeredOuterwear?: boolean
 ): string {
   const fitWord = fitPreference === "relaxed" && product.intendedFit !== "oversized" ? "Relaxed-fit " : "";
-  const raw = `${fitWord}${product.clothsyTitle} (Size ${chosenSize})`;
+  const layerPrefix = isLayeredOuterwear ? "Open layered outerwear over top - " : "";
+  const raw = `${layerPrefix}${fitWord}${product.clothsyTitle} (Size ${chosenSize})`;
   return raw.slice(0, 120);
 }
