@@ -37,6 +37,7 @@ export interface SessionPayload {
 export function getAuthSecret(): string {
   return (
     process.env.AUTH_SECRET?.trim() ||
+    process.env.AUTH_SESSION_SECRET?.trim() ||
     "truefit3d-dev-local-hmac-secret-change-in-production"
   );
 }
