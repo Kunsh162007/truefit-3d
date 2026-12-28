@@ -18,14 +18,15 @@ export async function POST(req: NextRequest) {
 
     if (body.tryOnId) {
       const tryon = await getTryOnJobStatus(body.tryOnId);
-      if (!tryon || tryon.status !== "success" || !tryon.resultUrl) {
+      if (tryon && tryon.status === "success" && tryon.resultUrl) {
+        sourceImageUrl = tryon.resultUrl;
+        rawMediaKey = tryon.rawMediaKey;
+      } else if (!sourceImageUrl) {
         return NextResponse.json(
           { error: "Try-on image is not ready for 3D conversion yet.", code: "TRYON_NOT_READY" },
           { status: 400 }
         );
       }
-      sourceImageUrl = tryon.resultUrl;
-      rawMediaKey = tryon.rawMediaKey;
     }
 
     if (!sourceImageUrl) {

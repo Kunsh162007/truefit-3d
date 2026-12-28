@@ -1180,6 +1180,7 @@ export default function OutfitBuilderModal({
                     loading={threeDLoading}
                     mode={threeDMode}
                     selectedSize={layerEvaluations.outer?.chosenSize ?? layerEvaluations.top?.chosenSize ?? "M"}
+                    posterUrl={finalStage.imageUrl}
                     onModeChange={(nextMode) => {
                       setThreeDMode(nextMode);
                       void handleOpen3DOutfit(nextMode);

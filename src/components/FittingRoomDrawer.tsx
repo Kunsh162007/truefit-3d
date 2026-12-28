@@ -2050,6 +2050,7 @@ export default function FittingRoomDrawer({
               loading={threeDLoading}
               mode={threeDMode}
               selectedSize={selectedSize}
+              posterUrl={displayImageUrl}
               onModeChange={(nextMode) => {
                 setThreeDMode(nextMode);
                 void handleOpen3DSpin(nextMode);

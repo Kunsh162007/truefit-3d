@@ -278,6 +278,7 @@ export interface ThreeDJobRecord {
   cached: boolean;
   mockMode: boolean;
   glbUrl: string | null;
+  glbDataUrl?: string;
   disclosure: string;
   estimatedSeconds: number;
   createdAt: string;

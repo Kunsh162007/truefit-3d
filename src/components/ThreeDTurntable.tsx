@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { RotateCw, Sparkles, Zap } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Pause, Play, RotateCw, Sparkles, Zap } from "lucide-react";
 import { SizeCode, ThreeDJobRecord, ThreeDMode } from "@/types/truefit";
 
 interface ThreeDTurntableProps {
@@ -9,6 +9,7 @@ interface ThreeDTurntableProps {
   loading: boolean;
   mode: ThreeDMode;
   selectedSize: SizeCode;
+  posterUrl?: string;
   onModeChange: (mode: ThreeDMode) => void;
   onGenerate: (mode: ThreeDMode) => void;
 }
@@ -18,9 +19,38 @@ export default function ThreeDTurntable({
   loading,
   mode,
   selectedSize,
+  posterUrl,
   onModeChange,
   onGenerate,
 }: ThreeDTurntableProps) {
+  const [autoRotate, setAutoRotate] = useState(true);
+  const [blobSrc, setBlobSrc] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!job?.glbDataUrl) {
+      setBlobSrc(null);
+      return;
+    }
+    try {
+      const comma = job.glbDataUrl.indexOf(",");
+      const b64 = comma >= 0 ? job.glbDataUrl.slice(comma + 1) : job.glbDataUrl;
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const objectUrl = URL.createObjectURL(new Blob([bytes], { type: "model/gltf-binary" }));
+      setBlobSrc(objectUrl);
+      return () => {
+        URL.revokeObjectURL(objectUrl);
+      };
+    } catch {
+      setBlobSrc(null);
+      return;
+    }
+  }, [job?.glbDataUrl]);
+
+  const viewerSrc = blobSrc || job?.glbUrl || null;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {/* Fast 3D (~3s) vs HD 3D (~18s) Toggle */}
@@ -76,26 +106,47 @@ export default function ThreeDTurntable({
             HD 3D (~18s)
           </button>
         </div>
-        <button
-          type="button"
-          onClick={() => onGenerate(mode)}
-          disabled={loading}
-          style={{
-            border: "1px solid #cbd5e1",
-            background: "#fff",
-            color: "#0f172a",
-            borderRadius: 8,
-            padding: "5px 10px",
-            fontSize: "0.74rem",
-            fontWeight: 700,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 4,
-          }}
-        >
-          <RotateCw size={12} />
-          Regenerate
-        </button>
+        <div style={{ display: "flex", gap: 6 }}>
+          <button
+            type="button"
+            onClick={() => setAutoRotate((v) => !v)}
+            style={{
+              border: "1px solid #cbd5e1",
+              background: "#fff",
+              color: "#0f172a",
+              borderRadius: 8,
+              padding: "5px 9px",
+              fontSize: "0.74rem",
+              fontWeight: 700,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+            }}
+          >
+            {autoRotate ? <Pause size={12} /> : <Play size={12} />}
+            {autoRotate ? "Pause" : "Spin"}
+          </button>
+          <button
+            type="button"
+            onClick={() => onGenerate(mode)}
+            disabled={loading}
+            style={{
+              border: "1px solid #cbd5e1",
+              background: "#fff",
+              color: "#0f172a",
+              borderRadius: 8,
+              padding: "5px 10px",
+              fontSize: "0.74rem",
+              fontWeight: 700,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+            }}
+          >
+            <RotateCw size={12} />
+            Regenerate
+          </button>
+        </div>
       </div>
 
       {/* Dark-Studio 3D Stage */}
@@ -157,25 +208,33 @@ export default function ThreeDTurntable({
           </div>
         )}
 
-        {!loading && job?.status === "success" && job.glbUrl && (
+        {!loading && job?.status === "success" && viewerSrc && (
           <>
             {React.createElement("model-viewer", {
-              src: job.glbUrl,
+              key: viewerSrc,
+              src: viewerSrc,
+              poster: posterUrl || undefined,
               alt: "360-degree 3D outfit preview",
-              "auto-rotate": true,
+              "auto-rotate": autoRotate ? true : undefined,
+              "auto-rotate-delay": "200",
+              "rotation-per-second": "22deg",
               "camera-controls": true,
-              "shadow-intensity": "1",
-              exposure: "1.05",
-              style: { width: "100%", height: "330px", display: "block" },
+              "camera-orbit": "0deg 86deg 108%",
+              "min-camera-orbit": "auto 35deg auto",
+              "max-camera-orbit": "auto 125deg auto",
+              "shadow-intensity": "0.65",
+              exposure: "1.08",
+              "tone-mapping": "neutral",
+              style: { width: "100%", height: "380px", display: "block", backgroundColor: "transparent" },
             })}
             <div
               style={{
                 position: "absolute",
-                bottom: 18,
-                width: "65%",
-                height: 22,
+                bottom: 14,
+                width: "62%",
+                height: 20,
                 borderRadius: "50%",
-                border: "1.5px dashed rgba(139,92,246,0.55)",
+                border: "1.5px dashed rgba(139,92,246,0.45)",
                 pointerEvents: "none",
               }}
             />
