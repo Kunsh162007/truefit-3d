@@ -27,7 +27,7 @@ import {
   renderPracticeCompositePreview,
 } from "@/lib/clientVision";
 import { evaluateProductFit } from "@/lib/fitEngine";
-import { SavedFitPass, saveFitPass } from "@/lib/fitPassStorage";
+import { needsFreshPersonUpload, SavedFitPass, saveFitPass } from "@/lib/fitPassStorage";
 import {
   loadStoredFitPreference,
   loadStoredHeightCm,
@@ -338,7 +338,7 @@ export default function OutfitBuilderModal({
       let activePersonHash = fitPass.personHash;
       let activeExpires = fitPass.expiresAt;
 
-      if (!activePersonId) {
+      if (needsFreshPersonUpload(activePersonId, activeExpires)) {
         setProgressMsg("Uploading preprocessed standing photo to Clothsy AI…");
         let fileToUpload = pendingPreparedFile;
         if (!fileToUpload) {

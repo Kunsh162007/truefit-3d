@@ -352,6 +352,13 @@ async function resolveChainedPersonSource(input: CreateTryOnInput): Promise<{
   personKeyPart: string;
 }> {
   if (!input.previousTryOnId) {
+    if (!getServerConfig().mockMode && input.personImageId.startsWith("img_mock_")) {
+      throw new ClothsyServiceError(
+        400,
+        "STALE_PERSON_ID",
+        "Your previous preview photo was saved before Live Mode was enabled. Please click Try-On again to upload it cleanly."
+      );
+    }
     return {
       personRef: { imageId: input.personImageId },
       personKeyPart: input.personHash ?? input.personImageId,

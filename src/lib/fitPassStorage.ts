@@ -19,6 +19,18 @@ export interface SavedFitPass {
   savedAt: string;
 }
 
+export function needsFreshPersonUpload(
+  personImageId?: string | null,
+  expiresAt?: string | null
+): boolean {
+  if (!personImageId || !personImageId.trim()) return true;
+  if (personImageId.startsWith("img_mock_")) return true;
+  if (!expiresAt) return true;
+  const expMs = new Date(expiresAt).getTime();
+  if (!Number.isFinite(expMs) || expMs <= Date.now() + 5 * 60_000) return true;
+  return false;
+}
+
 export function loadSavedFitPass(): SavedFitPass | null {
   if (typeof window === "undefined") return null;
   try {
@@ -29,6 +41,9 @@ export function loadSavedFitPass(): SavedFitPass | null {
     if (!parsed.expiresAt || new Date(parsed.expiresAt).getTime() <= Date.now()) {
       window.localStorage.removeItem(STORAGE_KEY);
       return null;
+    }
+    if (parsed.personImageId?.startsWith("img_mock_")) {
+      parsed.personImageId = "";
     }
     return parsed;
   } catch {

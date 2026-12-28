@@ -31,7 +31,7 @@ import {
   renderPracticeCompositePreview,
 } from "@/lib/clientVision";
 import { rescaleBodyMeasurements } from "@/lib/bodyMath";
-import { SavedFitPass, saveFitPass } from "@/lib/fitPassStorage";
+import { needsFreshPersonUpload, SavedFitPass, saveFitPass } from "@/lib/fitPassStorage";
 import { evaluateProductFit } from "@/lib/fitEngine";
 import {
   loadStoredFitPreference,
@@ -427,7 +427,7 @@ export default function FittingRoomDrawer({
       let uploadExpires =
         fitPass?.expiresAt ?? new Date(Date.now() + 23 * 3600 * 1000).toISOString();
 
-      if (!uploadId) {
+      if (needsFreshPersonUpload(uploadId, uploadExpires)) {
         let fileToUpload = pendingPreparedFile;
         if (!fileToUpload) {
           const blobRes = await fetch(previewDataUrl);
