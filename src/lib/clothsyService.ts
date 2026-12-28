@@ -278,10 +278,6 @@ async function resolveGarmentForClothsy(
   // Case 3: Local store catalog SKU (uses dedicated garment-only flat-lay tryOnImageUrl when set)
   const tryOnAssetUrl = product.tryOnImageUrl || product.imageUrl;
   const garmentHash = createHash("sha256").update(`${product.id}:${tryOnAssetUrl}`).digest("hex");
-  const needsDirectUpload =
-    !effectiveAppUrl.startsWith("https://") ||
-    effectiveAppUrl.includes("localhost") ||
-    effectiveAppUrl.includes("127.0.0.1");
 
   if (tryOnAssetUrl.startsWith("/")) {
     const cleanRelPath = tryOnAssetUrl.replace(/^\/+/, "");
@@ -291,32 +287,54 @@ async function resolveGarmentForClothsy(
       return { garmentRef: { url: `${effectiveAppUrl}${tryOnAssetUrl}` }, garmentHash };
     }
 
-    // Whenever non-HTTPS / localhost / LAN dev URL is active, upload local SKU image directly to Clothsy (free, 24h ID)
-    if (needsDirectUpload) {
-      try {
-        const diskBytes = await readFile(diskPath);
-        const mime = detectImageMimeType(diskBytes) ?? "image/jpeg";
-        const uploadCacheKey = `clothsy:garment-id:${garmentHash}`;
-        const cachedId = await kvGet<string>(uploadCacheKey);
-        if (cachedId) return { garmentRef: { imageId: cachedId }, garmentHash };
+    // Always upload catalog SKU bytes directly to Clothsy (0 credits, 24h cached imageId)
+    // so Clothsy never hits IMAGE_DOWNLOAD_FAILED fetching from localhost or AWS Amplify/CloudFront.
+    const uploadCacheKey = `clothsy:garment-id:${garmentHash}`;
+    const cachedId = await kvGet<string>(uploadCacheKey);
+    if (cachedId) return { garmentRef: { imageId: cachedId }, garmentHash };
 
-        const client = getLiveClothsyClient();
-        const uploaded = await client.images.upload(diskBytes, {
-          filename: path.basename(cleanRelPath),
-          contentType: mime,
-        });
-        await kvSet(uploadCacheKey, uploaded.id, IMAGE_ID_TTL_SEC);
-        return { garmentRef: { imageId: uploaded.id }, garmentHash };
-      } catch {
-        throw new ClothsyServiceError(
-          400,
-          "GARMENT_ASSET_MISSING",
-          `Missing product image at public/${cleanRelPath}. Add the .jpg/.png file before running live try-on.`
-        );
+    let garmentBytes: Buffer | null = null;
+    const cdnBase = effectiveAppUrl.startsWith("https://")
+      ? effectiveAppUrl
+      : appUrl.replace(/\/+$/, "");
+    try {
+      garmentBytes = await readFile(diskPath);
+    } catch {
+      // On AWS Amplify WEB_COMPUTE Lambda, public/ static assets may live on CDN rather than Lambda disk
+      if (cdnBase.startsWith("https://")) {
+        try {
+          const cdnRes = await fetch(`${cdnBase}${tryOnAssetUrl}`, {
+            signal: AbortSignal.timeout(12_000),
+          });
+          if (cdnRes.ok) {
+            garmentBytes = Buffer.from(await cdnRes.arrayBuffer());
+          }
+        } catch {
+          garmentBytes = null;
+        }
       }
     }
 
-    return { garmentRef: { url: `${effectiveAppUrl}${tryOnAssetUrl}` }, garmentHash };
+    if (garmentBytes && garmentBytes.length > 0) {
+      const mime = detectImageMimeType(garmentBytes) ?? "image/jpeg";
+      const client = getLiveClothsyClient();
+      const uploaded = await client.images.upload(garmentBytes, {
+        filename: path.basename(cleanRelPath),
+        contentType: mime,
+      });
+      await kvSet(uploadCacheKey, uploaded.id, IMAGE_ID_TTL_SEC);
+      return { garmentRef: { imageId: uploaded.id }, garmentHash };
+    }
+
+    if (effectiveAppUrl.startsWith("https://")) {
+      return { garmentRef: { url: `${effectiveAppUrl}${tryOnAssetUrl}` }, garmentHash };
+    }
+
+    throw new ClothsyServiceError(
+      400,
+      "GARMENT_ASSET_MISSING",
+      `Missing product image at public/${cleanRelPath}. Add the .jpg/.png file before running live try-on.`
+    );
   }
 
   return { garmentRef: { url: tryOnAssetUrl }, garmentHash };
@@ -416,6 +434,35 @@ async function resolveChainedPersonSource(input: CreateTryOnInput): Promise<{
         parsed.hostname.endsWith(".r2.dev") ||
         isSameOrigin;
       if (allowedHost) {
+        // Download & re-upload directly to Clothsy (0 credits) so Clothsy never hits IMAGE_DOWNLOAD_FAILED
+        try {
+          const stepRes = await fetch(candidateUrl, { signal: AbortSignal.timeout(12_000) });
+          if (stepRes.ok) {
+            const stepBytes = Buffer.from(await stepRes.arrayBuffer());
+            const stepMime = detectImageMimeType(stepBytes);
+            if (stepMime && stepBytes.length > 0 && stepBytes.length <= MAX_UPLOAD_BYTES) {
+              const stepHash = createHash("sha256").update(stepBytes).digest("hex");
+              const cacheKey = `clothsy:person-id:${stepHash}`;
+              const cachedUpload = await kvGet<{ personImageId: string }>(cacheKey);
+              if (cachedUpload?.personImageId) {
+                return { personRef: { imageId: cachedUpload.personImageId }, personKeyPart };
+              }
+              const client = getLiveClothsyClient();
+              const uploaded = await client.images.upload(stepBytes, {
+                filename: stepMime === "image/png" ? "layered-step.png" : "layered-step.jpg",
+                contentType: stepMime,
+              });
+              await kvSet(
+                cacheKey,
+                { personImageId: uploaded.id, expiresAt: uploaded.expiresAt, mockMode: false },
+                IMAGE_ID_TTL_SEC
+              );
+              return { personRef: { imageId: uploaded.id }, personKeyPart };
+            }
+          }
+        } catch {
+          // Fall back to direct URL if server-side fetch fails
+        }
         return { personRef: { url: candidateUrl }, personKeyPart };
       }
     } catch {
