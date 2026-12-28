@@ -682,7 +682,8 @@ export async function createTryOnJob(input: CreateTryOnInput): Promise<CreateTry
     product,
     fitPreference,
     chosenSize,
-    input.isLayeredOuterwear
+    input.isLayeredOuterwear,
+    input.colorVariant
   );
   const idempotencyKey = (input.idempotencyKey ?? randomUUID()).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 128);
   const now = new Date().toISOString();

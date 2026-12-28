@@ -490,27 +490,32 @@ export function evaluateProductFit(params: {
   };
 }
 
-/** Formats a descriptive <=120 char hint for Clothsy AI (directly boosts garment drape & layering accuracy). */
+/** Formats a descriptive <=120 char hint for Clothsy AI (directly boosts garment region & color accuracy). */
 export function buildClothsyPromptTitle(
   product: ProductItem,
   fitPreference: FitPreference,
   chosenSize: SizeCode,
-  isLayeredOuterwear?: boolean
+  isLayeredOuterwear?: boolean,
+  colorVariant?: string
 ): string {
-  const fitWord = fitPreference === "relaxed" && product.intendedFit !== "oversized" ? "Relaxed-fit " : "";
+  const fitWord = fitPreference === "relaxed" && product.intendedFit !== "oversized" ? "Relaxed " : "";
+  const colorWord =
+    colorVariant &&
+    colorVariant.trim() &&
+    colorVariant.trim().toLowerCase() !== "default" &&
+    !product.clothsyTitle.toLowerCase().includes(colorVariant.trim().toLowerCase())
+      ? `${colorVariant.trim()} `
+      : "";
   let layerPrefix = "";
   if (isLayeredOuterwear) {
-    layerPrefix = "Wear open layered over inner top, keep shirt & pants: ";
+    layerPrefix = "Layer open outerwear over inner top: ";
   } else if (isLowerBodyCategory(product.category)) {
-    layerPrefix = "Replace bottoms only, keep upper body & shoes: ";
-  } else if (
-    product.category === "jacket" ||
-    product.category === "coat"
-  ) {
-    layerPrefix = "Layered outerwear draped neatly over torso: ";
+    layerPrefix = "Replace jeans/pants only: ";
+  } else if (product.category === "jacket" || product.category === "coat") {
+    layerPrefix = "Replace outer jacket/coat only: ";
   } else {
-    layerPrefix = "Fitted top cleanly tucked or draped at waist: ";
+    layerPrefix = "Replace upper shirt/top only: ";
   }
-  const raw = `${layerPrefix}${fitWord}${product.clothsyTitle} (Size ${chosenSize})`;
+  const raw = `${layerPrefix}${fitWord}${colorWord}${product.clothsyTitle} (Size ${chosenSize})`;
   return raw.slice(0, 120);
 }
