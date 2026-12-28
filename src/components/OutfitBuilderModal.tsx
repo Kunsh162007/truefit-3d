@@ -28,6 +28,7 @@ import {
 } from "@/lib/clientVision";
 import { evaluateProductFit } from "@/lib/fitEngine";
 import { needsFreshPersonUpload, SavedFitPass, saveFitPass } from "@/lib/fitPassStorage";
+import { safeParseJson } from "@/lib/safeFetchJson";
 import {
   loadStoredFitPreference,
   loadStoredHeightCm,
@@ -295,8 +296,8 @@ export default function OutfitBuilderModal({
       await new Promise((r) => setTimeout(r, 1100));
       const pRes = await fetch(`/api/tryon/${currentJob.id}`);
       if (!pRes.ok) continue;
-      const pJson = (await pRes.json()) as { job?: TryOnJobRecord };
-      if (pJson.job) currentJob = pJson.job;
+      const parsedPoll = await safeParseJson<{ job?: TryOnJobRecord }>(pRes);
+      if (parsedPoll.data?.job) currentJob = parsedPoll.data.job;
     }
     return currentJob;
   }
@@ -359,14 +360,15 @@ export default function OutfitBuilderModal({
         if (forceFresh) form.append("forceFresh", "true");
 
         const upRes = await fetch("/api/upload", { method: "POST", body: form });
-        const upJson = (await upRes.json()) as {
+        const parsedUp = await safeParseJson<{
           personImageId?: string;
           personHash?: string;
           expiresAt?: string;
           error?: string;
-        };
+        }>(upRes);
+        const upJson = parsedUp.data ?? {};
         if (!upRes.ok || !upJson.personImageId) {
-          throw new Error(upJson.error ?? "Photo upload failed.");
+          throw new Error(upJson.error ?? parsedUp.errorText ?? "Photo upload failed.");
         }
         activePersonId = upJson.personImageId;
         activePersonHash = upJson.personHash ?? "";
@@ -420,13 +422,14 @@ export default function OutfitBuilderModal({
               isLayeredOuterwear,
             }),
           });
-          const data = (await res.json()) as {
+          const parsedData = await safeParseJson<{
             job?: TryOnJobRecord;
             fitReport?: FitReport | null;
             guestQuota?: GuestQuotaStatus;
             error?: string;
             code?: string;
-          };
+          }>(res);
+          const data = parsedData.data ?? (parsedData.errorText ? { error: parsedData.errorText } : {});
           return { res, data };
         };
 

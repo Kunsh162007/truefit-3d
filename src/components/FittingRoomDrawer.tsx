@@ -32,6 +32,7 @@ import {
 } from "@/lib/clientVision";
 import { rescaleBodyMeasurements } from "@/lib/bodyMath";
 import { needsFreshPersonUpload, SavedFitPass, saveFitPass } from "@/lib/fitPassStorage";
+import { safeParseJson } from "@/lib/safeFetchJson";
 import { evaluateProductFit } from "@/lib/fitEngine";
 import {
   loadStoredFitPreference,
@@ -443,14 +444,15 @@ export default function FittingRoomDrawer({
         form.append("poseValidation", JSON.stringify(validation));
 
         const upRes = await fetch("/api/upload", { method: "POST", body: form });
-        const upJson = (await upRes.json()) as {
+        const parsedUp = await safeParseJson<{
           personImageId?: string;
           personHash?: string;
           expiresAt?: string;
           error?: string;
-        };
+        }>(upRes);
+        const upJson = parsedUp.data ?? {};
         if (!upRes.ok || !upJson.personImageId) {
-          throw new Error(upJson.error ?? "Photo upload failed.");
+          throw new Error(upJson.error ?? parsedUp.errorText ?? "Photo upload failed.");
         }
 
         uploadId = upJson.personImageId;
@@ -686,13 +688,14 @@ export default function FittingRoomDrawer({
             body: JSON.stringify(bodyPayload),
           });
         }
-        const json = (await res.json()) as {
+        const parsedJson = await safeParseJson<{
           job?: TryOnJobRecord;
           fitReport?: FitReport | null;
           guestQuota?: GuestQuotaStatus;
           error?: string;
           code?: string;
-        };
+        }>(res);
+        const json = parsedJson.data ?? (parsedJson.errorText ? { error: parsedJson.errorText } : {});
         return { res, json };
       };
 
@@ -718,10 +721,11 @@ export default function FittingRoomDrawer({
           reForm.append("forceFresh", "true");
           if (activeValidation) reForm.append("poseValidation", JSON.stringify(activeValidation));
           const upRes = await fetch("/api/upload", { method: "POST", body: reForm });
-          const upJson = (await upRes.json()) as {
+          const parsedReUp = await safeParseJson<{
             personImageId?: string;
             personHash?: string;
-          };
+          }>(upRes);
+          const upJson = parsedReUp.data ?? {};
           if (upRes.ok && upJson.personImageId) {
             setPersonImageId(upJson.personImageId);
             if (upJson.personHash) setPersonHash(upJson.personHash);

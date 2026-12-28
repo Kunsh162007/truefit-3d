@@ -68,9 +68,9 @@ function getLiveClothsyClient(): Clothsy {
   }
   return new Clothsy({
     apiKey: clothsyApiKey,
-    timeoutMs: 60_000,
-    maxRetries: 4,
-    retryDelayMs: 1_500,
+    timeoutMs: 18_000,
+    maxRetries: 2,
+    retryDelayMs: 800,
   } as ConstructorParameters<typeof Clothsy>[0] & { retryDelayMs?: number });
 }
 
@@ -323,7 +323,7 @@ async function resolveGarmentForClothsy(
       if (cdnBase.startsWith("https://")) {
         try {
           const cdnRes = await fetch(`${cdnBase}${tryOnAssetUrl}`, {
-            signal: AbortSignal.timeout(12_000),
+            signal: AbortSignal.timeout(8_000),
           });
           if (cdnRes.ok) {
             garmentBytes = Buffer.from(await cdnRes.arrayBuffer());
@@ -469,7 +469,7 @@ async function resolveChainedPersonSource(input: CreateTryOnInput): Promise<{
       if (allowedHost) {
         // Download & re-upload directly to Clothsy (0 credits) so Clothsy never hits IMAGE_DOWNLOAD_FAILED
         try {
-          const stepRes = await fetch(candidateUrl, { signal: AbortSignal.timeout(12_000) });
+          const stepRes = await fetch(candidateUrl, { signal: AbortSignal.timeout(8_000) });
           if (stepRes.ok) {
             const stepBytes = Buffer.from(await stepRes.arrayBuffer());
             const stepMime = detectImageMimeType(stepBytes);
