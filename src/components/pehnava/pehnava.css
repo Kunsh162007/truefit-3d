@@ -3,13 +3,13 @@
 .pn-hero-shell {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 9;
-  max-height: 92vh;
-  min-height: 520px;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 480px;
   overflow: hidden;
   background: #1b130e;
   perspective: 1400px;
-  border-bottom: 1px solid var(--border);
 }
 
 /* Floating Boutique Navbar */
@@ -1028,6 +1028,214 @@
   }
   .pn-mannequin-card {
     width: 210px;
+  }
+}
+
+/* ==================== WALK-IN WOODEN WARDROBE (/wardrobe) ==================== */
+.pn-wardrobe-showcase {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 18px 24px 6px 24px;
+}
+
+.pn-wardrobe-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.pn-wardrobe-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.14s ease;
+}
+
+.pn-wardrobe-back:hover {
+  background: var(--chip-bg);
+}
+
+.pn-wardrobe-title {
+  font-family: var(--font-pehnava-serif), Georgia, serif;
+  font-size: clamp(1.5rem, 2.4vw, 2.05rem);
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.08;
+}
+
+.pn-wardrobe-sub {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.pn-wardrobe-cabinet {
+  background: linear-gradient(180deg, #3c2416 0%, #2a180e 100%);
+  border: 3px solid #6a4429;
+  border-radius: 20px;
+  padding: 12px 14px 16px 14px;
+  box-shadow:
+    0 20px 44px rgba(32, 18, 10, 0.28),
+    inset 0 2px 24px rgba(255, 210, 140, 0.14);
+}
+
+.pn-wardrobe-crown {
+  text-align: center;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(214, 174, 104, 0.35);
+  font-family: var(--font-pehnava-serif), Georgia, serif;
+  font-size: 1.12rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #f3d7a4;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+}
+
+.pn-wardrobe-bays {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pn-wardrobe-bay {
+  background: radial-gradient(ellipse at 50% 0%, rgba(255, 214, 142, 0.2) 0%, rgba(36, 22, 13, 0.92) 72%);
+  border: 1.5px solid rgba(201, 162, 91, 0.32);
+  border-radius: 14px;
+  padding: 10px 10px 12px 10px;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.pn-wardrobe-bay.is-selected,
+.pn-wardrobe-bay:hover {
+  border-color: rgba(235, 198, 128, 0.85);
+  box-shadow: 0 0 24px rgba(235, 190, 112, 0.24);
+}
+
+.pn-bay-header {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: #fff3de;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 2px 8px 2px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pn-bay-header strong {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #f9dfb0;
+}
+
+.pn-bay-header span {
+  font-size: 0.7rem;
+  color: rgba(246, 225, 190, 0.78);
+}
+
+.pn-brass-rod {
+  height: 5px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #f3d79d 0%, #b88a44 55%, #75531f 100%);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
+  margin-bottom: 4px;
+}
+
+.pn-hanger-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 2px 4px 2px;
+}
+
+.pn-hanging-item {
+  border: none;
+  background: transparent;
+  padding: 0;
+  width: 86px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition: transform 0.16s ease;
+}
+
+.pn-hanging-item:hover {
+  transform: translateY(-3px) scale(1.03);
+}
+
+.pn-hanger-hook {
+  width: 12px;
+  height: 9px;
+  border-top: 2px solid #d9b676;
+  border-left: 2px solid #d9b676;
+  border-right: 2px solid #d9b676;
+  border-radius: 8px 8px 0 0;
+  margin-bottom: -4px;
+}
+
+.pn-hanger-card {
+  position: relative;
+  width: 82px;
+  height: 102px;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1.5px solid rgba(233, 193, 122, 0.35);
+  background: #241710;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
+  display: block;
+}
+
+.pn-hanger-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pn-hanger-wish {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(255, 248, 236, 0.92);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pn-hanger-price {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #f6e0b8;
+}
+
+@media (max-width: 960px) {
+  .pn-wardrobe-bays {
+    grid-template-columns: 1fr;
+  }
+  .pn-wardrobe-showcase {
+    padding: 12px;
   }
 }
 

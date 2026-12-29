@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown,
   ArrowLeft,
   ArrowRight,
   ChevronDown,
@@ -270,6 +269,12 @@ export default function PehnavaStorefrontExperience({
   function handlePickCategory(filter: PehnavaCategoryFilter) {
     setCollectionsOpen(false);
     onSelectCategory(filter, true);
+  }
+
+  function openWardrobeNewTab(category?: PehnavaCategoryFilter) {
+    setCollectionsOpen(false);
+    const url = category && category !== "all" ? `/wardrobe?category=${encodeURIComponent(category)}` : "/wardrobe";
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 
   const activeZone = interiorZones.find((z) => z.id === hoveredZoneId) ?? null;
@@ -619,7 +624,7 @@ export default function PehnavaStorefrontExperience({
             <button
               type="button"
               className="pn-cta-cream"
-              onClick={handleEnterShop}
+              onClick={() => openWardrobeNewTab("all")}
             >
               <span>Shop Now</span>
               <ArrowRight size={17} />
@@ -627,9 +632,9 @@ export default function PehnavaStorefrontExperience({
             <button
               type="button"
               className="pn-cta-brown"
-              onClick={() => handlePickCategory("all")}
+              onClick={handleEnterShop}
             >
-              <span>Explore Collection</span>
+              <span>Walk Inside Shop</span>
             </button>
           </div>
 
@@ -646,15 +651,6 @@ export default function PehnavaStorefrontExperience({
               <Undo2 size={15} /> Easy Returns
             </span>
           </div>
-
-          <button
-            type="button"
-            className="pn-scroll-cue"
-            aria-label="Scroll to full catalog"
-            onClick={() => handlePickCategory("all")}
-          >
-            <ArrowDown size={15} />
-          </button>
         </div>
       </div>
 
@@ -722,9 +718,9 @@ export default function PehnavaStorefrontExperience({
             <button
               type="button"
               className="pn-hud-pill primary"
-              onClick={() => handlePickCategory("all")}
+              onClick={() => openWardrobeNewTab("all")}
             >
-              Browse All ({products.length}) <ArrowDown size={14} />
+              Open Full Wardrobe ({products.length}) <ArrowRight size={14} />
             </button>
           </div>
 
