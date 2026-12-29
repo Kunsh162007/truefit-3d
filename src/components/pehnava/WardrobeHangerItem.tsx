@@ -1,7 +1,10 @@
 "use client";
 
-import React, { useId, useRef, useState } from "react";
-import { Check, ExternalLink, Heart, ShoppingBag, Sparkles } from "lucide-react";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { Check, ExternalLink, ShoppingBag, Sparkles } from "lucide-react";
+import LiquidHeartButton from "@/components/micro/LiquidHeartButton";
+import SkeletonHandoffImage from "@/components/micro/SkeletonHandoffImage";
+import VelocityTilt from "@/components/micro/VelocityTilt";
 import { ProductItem, SIZE_ORDER, SizeCode, isLowerBodyCategory } from "@/types/truefit";
 
 const LONG_PRESS_MS = 450;
@@ -134,11 +137,22 @@ export default function WardrobeHangerItem({
   const [colorIdx, setColorIdx] = useState(0);
   const [imgFallback, setImgFallback] = useState(false);
   const [pressing, setPressing] = useState(false);
+  const [holdProgress, setHoldProgress] = useState(0);
+  const [bagState, setBagState] = useState<"idle" | "adding" | "added">("idle");
 
   const timerRef = useRef<number | null>(null);
+  const holdRafRef = useRef<number | null>(null);
+  const bagTimersRef = useRef<number[]>([]);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const suppressNextClickRef = useRef(false);
   const lastLongPressAtRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (holdRafRef.current !== null) window.cancelAnimationFrame(holdRafRef.current);
+      bagTimersRef.current.forEach((id) => window.clearTimeout(id));
+    };
+  }, []);
 
   const isBottom = isLowerBodyCategory(product.category);
   const activeSwatch = product.colors[colorIdx] ?? product.colors[0];
@@ -166,8 +180,13 @@ export default function WardrobeHangerItem({
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    if (holdRafRef.current !== null) {
+      window.cancelAnimationFrame(holdRafRef.current);
+      holdRafRef.current = null;
+    }
     pointerStartRef.current = null;
     setPressing(false);
+    setHoldProgress(0);
   }
 
   function handleGarmentClick() {
@@ -189,12 +208,27 @@ export default function WardrobeHangerItem({
       suppressNextClickRef.current = false;
       pointerStartRef.current = { x: e.clientX, y: e.clientY };
       setPressing(true);
+      setHoldProgress(0);
+      const startedAt = performance.now();
+      const tickHold = (now: number) => {
+        const pct = Math.min(1, (now - startedAt) / LONG_PRESS_MS);
+        setHoldProgress(pct);
+        if (pct < 1 && timerRef.current !== null) {
+          holdRafRef.current = window.requestAnimationFrame(tickHold);
+        }
+      };
+      holdRafRef.current = window.requestAnimationFrame(tickHold);
       timerRef.current = window.setTimeout(() => {
         suppressNextClickRef.current = true;
         lastLongPressAtRef.current = Date.now();
         timerRef.current = null;
+        if (holdRafRef.current !== null) {
+          window.cancelAnimationFrame(holdRafRef.current);
+          holdRafRef.current = null;
+        }
         pointerStartRef.current = null;
         setPressing(false);
+        setHoldProgress(0);
         if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
           navigator.vibrate(18);
         }
@@ -224,16 +258,16 @@ export default function WardrobeHangerItem({
           title={`${product.displayTitle} — ₹${product.price.toLocaleString("en-IN")} (Click to inspect rack)`}
         >
           <HangerSvg isBottom={isBottom} compact />
-          <span className={`pn-garment-cutout is-compact ${isBottom ? "is-bottom" : ""}`}>
-            <img
-              src={displaySrc}
-              alt={product.displayTitle}
-              loading="lazy"
-              decoding="async"
-              draggable={false}
-              onError={() => setImgFallback(true)}
-            />
-          </span>
+          <SkeletonHandoffImage
+            src={displaySrc}
+            alt={product.displayTitle}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            wrapperClassName={`pn-garment-cutout is-compact ${isBottom ? "is-bottom" : ""}`}
+            skeletonBorderRadius={8}
+            onError={() => setImgFallback(true)}
+          />
         </button>
 
         {/* Mini hover Try On shortcut in compact Overview */}
@@ -256,158 +290,207 @@ export default function WardrobeHangerItem({
     );
   }
 
+  const holdRingCircumference = 2 * Math.PI * 8;
+
   return (
     <article
       id={`wardrobe-item-${product.id}`}
       className={`pn-rail-slot ${isComparing ? "is-selected" : ""} ${spotlighted ? "is-spotlighted" : ""}`}
     >
-      <div className="pn-full-hanger-stage">
-        {/* Status / Fit / Compare Badges */}
-        <div className="pn-slot-badges">
-          {product.intendedFit === "oversized" ? (
-            <span className="pn-slot-badge warm">Relaxed Fit</span>
-          ) : isParty ? (
-            <span className="pn-slot-badge gold">Evening Edit</span>
-          ) : hasOos ? (
-            <span className="pn-slot-badge amber">Limited Stock</span>
-          ) : (
-            <span />
+      <VelocityTilt maxTiltDeg={5.2} swayDeg={2.2} style={{ display: "flex", flexDirection: "column", flex: 1 }}>
+        <div className="pn-full-hanger-stage">
+          {/* Status / Fit / Compare Badges */}
+          <div className="pn-slot-badges">
+            {product.intendedFit === "oversized" ? (
+              <span className="pn-slot-badge warm">Relaxed Fit</span>
+            ) : isParty ? (
+              <span className="pn-slot-badge gold">Evening Edit</span>
+            ) : hasOos ? (
+              <span className="pn-slot-badge amber">Limited Stock</span>
+            ) : (
+              <span />
+            )}
+
+            {isComparing && (
+              <span className="pn-slot-badge selected">
+                <Check size={11} /> Selected #{compareIdx + 1}
+              </span>
+            )}
+          </div>
+
+          {/* Live #9 Hold-to-Confirm radial progress ring during 450ms long-press */}
+          {pressing && holdProgress > 0.05 && (
+            <div className="mi-hold-ring-overlay" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 20 20">
+                <circle
+                  cx="10"
+                  cy="10"
+                  r="8"
+                  fill="none"
+                  stroke="rgba(255,245,224,0.28)"
+                  strokeWidth="2.4"
+                />
+                <circle
+                  cx="10"
+                  cy="10"
+                  r="8"
+                  fill="none"
+                  stroke="#e9c17a"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeDasharray={holdRingCircumference}
+                  strokeDashoffset={holdRingCircumference * (1 - holdProgress)}
+                  transform="rotate(-90 10 10)"
+                />
+              </svg>
+              <span>{isComparing ? "Deselecting…" : "Hold to Select"}</span>
+            </div>
           )}
 
-          {isComparing && (
-            <span className="pn-slot-badge selected">
-              <Check size={11} /> Selected #{compareIdx + 1}
-            </span>
-          )}
-        </div>
-
-        {/* Sculpted Wood & Brass Hanger + Cutout Garment suspended from rail */}
-        <button
-          type="button"
-          className={`pn-hanger-assembly is-full ${pressing ? "is-pressing" : ""}`}
-          onClick={handleGarmentClick}
-          onContextMenu={(e) => {
-            if (pressing || suppressNextClickRef.current) e.preventDefault();
-          }}
-          aria-label={`Try on ${product.displayTitle} (${activeSwatch?.name ?? ""}) — long-press to select for compare`}
-          {...pointerHandlers}
-        >
-          <HangerSvg isBottom={isBottom} compact={false} />
-          <span className={`pn-garment-cutout is-full ${isBottom ? "is-bottom" : ""}`}>
-            <img
+          {/* Sculpted Wood & Brass Hanger + Cutout Garment suspended from rail */}
+          <button
+            type="button"
+            className={`pn-hanger-assembly is-full ${pressing ? "is-pressing" : ""}`}
+            onClick={handleGarmentClick}
+            onContextMenu={(e) => {
+              if (pressing || suppressNextClickRef.current) e.preventDefault();
+            }}
+            aria-label={`Try on ${product.displayTitle} (${activeSwatch?.name ?? ""}) — long-press to select for compare`}
+            {...pointerHandlers}
+          >
+            <HangerSvg isBottom={isBottom} compact={false} />
+            <SkeletonHandoffImage
               src={displaySrc}
               alt={`${product.displayTitle} — ${activeSwatch?.name ?? ""}`}
               loading="lazy"
               decoding="async"
               draggable={false}
+              wrapperClassName={`pn-garment-cutout is-full ${isBottom ? "is-bottom" : ""}`}
+              skeletonBorderRadius={10}
               onError={() => setImgFallback(true)}
               style={{
                 filter: needsTint ? `hue-rotate(${colorIdx * 38}deg) saturate(1.08)` : undefined,
               }}
             />
-          </span>
-        </button>
-      </div>
-
-      {/* Boutique Hang-Tag Card */}
-      <div className="pn-hang-tag">
-        <div className="pn-hang-tag-head">
-          <a
-            href={detailsHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="pn-hang-tag-title"
-          >
-            <span>{product.displayTitle}</span>
-            <ExternalLink size={12} className="pn-hang-ext-icon" />
-          </a>
-          <div className="pn-hang-tag-price-row">
-            <strong className="pn-hang-price">₹{product.price.toLocaleString("en-IN")}</strong>
-            <span className="pn-hang-stock">{inStockCount}/4 sizes</span>
-          </div>
+          </button>
         </div>
 
-        {/* Personal Recommended Fit Tailor Pill (when standing photo is saved) */}
-        {recommendedFit && (
-          <div className="pn-hang-fit-pill" title={recommendedFit.badgeLabel}>
-            ★ Your Size: {recommendedFit.size} ({recommendedFit.score}%)
-          </div>
-        )}
-
-        {/* Size Availability Pills */}
-        <div className="pn-hang-sizes" aria-label="Available sizes">
-          {SIZE_ORDER.map((sz) => {
-            const ok = activeSizes[sz].inStock;
-            const isRec = recommendedFit?.size === sz;
-            return (
-              <span key={sz} className={`pn-hang-size-pill ${ok ? "in" : "oos"} ${isRec ? "rec" : ""}`}>
-                {sz}
-              </span>
-            );
-          })}
-        </div>
-
-        {/* Shade Swatches (switches garment color right on the hanger) */}
-        {product.colors.length > 0 && (
-          <div className="pn-hang-swatches">
-            <div className="pn-swatch-dots">
-              {product.colors.map((c, idx) => (
-                <button
-                  key={c.name}
-                  type="button"
-                  title={c.name}
-                  aria-label={`Select ${c.name} for ${product.displayTitle}`}
-                  onClick={() => {
-                    setImgFallback(false);
-                    setColorIdx(idx);
-                  }}
-                  className={`pn-swatch-dot ${colorIdx === idx ? "active" : ""}`}
-                  style={{ background: c.hex }}
-                />
-              ))}
+        {/* Boutique Hang-Tag Card */}
+        <div className="pn-hang-tag">
+          <div className="pn-hang-tag-head">
+            <a
+              href={detailsHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="pn-hang-tag-title"
+            >
+              <span>{product.displayTitle}</span>
+              <ExternalLink size={12} className="pn-hang-ext-icon" />
+            </a>
+            <div className="pn-hang-tag-price-row">
+              <strong className="pn-hang-price">₹{product.price.toLocaleString("en-IN")}</strong>
+              <span className="pn-hang-stock">{inStockCount}/4 sizes</span>
             </div>
-            <span className="pn-swatch-name">{activeSwatch?.name}</span>
           </div>
-        )}
 
-        {/* Action Row */}
-        <div className="pn-hang-actions">
-          <button
-            type="button"
-            className="tf-primary-indigo-btn pn-hang-tryon-btn"
-            style={{ padding: "8px 10px", fontSize: "0.78rem", borderRadius: 10 }}
-            onClick={() => onOpenFittingRoom(product, colorIdx)}
-          >
-            <Sparkles size={13} />
-            Try On
-          </button>
-          <button
-            type="button"
-            className="tf-action-chip pn-hang-icon-btn"
-            title="Add to Bag"
-            aria-label={`Add ${product.displayTitle} to bag`}
-            style={{ borderRadius: 10, padding: "0 10px" }}
-            onClick={() => onQuickAddToCart(product, firstInStock, colorIdx)}
-          >
-            <ShoppingBag size={14} />
-          </button>
-          <button
-            type="button"
-            className="tf-action-chip pn-hang-icon-btn"
-            title={isWished ? "Remove from Wishlist" : "Save to Wishlist"}
-            aria-label={isWished ? `Remove ${product.displayTitle} from wishlist` : `Save ${product.displayTitle} to wishlist`}
-            style={{
-              borderRadius: 10,
-              padding: "0 9px",
-              color: isWished ? "#b85a3a" : "var(--ink)",
-              borderColor: isWished ? "#b85a3a" : "var(--border)",
-            }}
-            onClick={() => onToggleWishlist(product.id)}
-          >
-            <Heart size={14} fill={isWished ? "#b85a3a" : "none"} />
-          </button>
+          {/* Personal Recommended Fit Tailor Pill (when standing photo is saved) */}
+          {recommendedFit && (
+            <div className="pn-hang-fit-pill" title={recommendedFit.badgeLabel}>
+              ★ Your Size: {recommendedFit.size} ({recommendedFit.score}%)
+            </div>
+          )}
+
+          {/* Size Availability Pills */}
+          <div className="pn-hang-sizes" aria-label="Available sizes">
+            {SIZE_ORDER.map((sz) => {
+              const ok = activeSizes[sz].inStock;
+              const isRec = recommendedFit?.size === sz;
+              return (
+                <span key={sz} className={`pn-hang-size-pill ${ok ? "in" : "oos"} ${isRec ? "rec" : ""}`}>
+                  {sz}
+                </span>
+              );
+            })}
+          </div>
+
+          {/* Shade Swatches (switches garment color right on the hanger) */}
+          {product.colors.length > 0 && (
+            <div className="pn-hang-swatches">
+              <div className="pn-swatch-dots">
+                {product.colors.map((c, idx) => (
+                  <button
+                    key={c.name}
+                    type="button"
+                    title={c.name}
+                    aria-label={`Select ${c.name} for ${product.displayTitle}`}
+                    onClick={() => {
+                      setImgFallback(false);
+                      setColorIdx(idx);
+                    }}
+                    className={`pn-swatch-dot ${colorIdx === idx ? "active" : ""}`}
+                    style={{ background: c.hex }}
+                  />
+                ))}
+              </div>
+              <span className="pn-swatch-name">{activeSwatch?.name}</span>
+            </div>
+          )}
+
+          {/* Action Row (#7 Quick Bag Progress Morph + #10 Liquid Heart) */}
+          <div className="pn-hang-actions">
+            <button
+              type="button"
+              className="tf-primary-indigo-btn pn-hang-tryon-btn"
+              style={{ padding: "8px 10px", fontSize: "0.78rem", borderRadius: 10 }}
+              onClick={() => onOpenFittingRoom(product, colorIdx)}
+            >
+              <Sparkles size={13} />
+              Try On
+            </button>
+            <button
+              type="button"
+              className={`tf-action-chip pn-hang-icon-btn mi-progress-btn ${
+                bagState === "added" ? "is-done" : ""
+              }`}
+              title="Add to Bag"
+              aria-label={`Add ${product.displayTitle} to bag`}
+              style={{
+                borderRadius: 10,
+                padding: "0 10px",
+                ["--mi-prog" as string]: bagState === "idle" ? "0" : "1",
+              }}
+              onClick={() => {
+                setBagState("adding");
+                const t1 = window.setTimeout(() => {
+                  setBagState("added");
+                  onQuickAddToCart(product, firstInStock, colorIdx);
+                }, 140);
+                const t2 = window.setTimeout(() => setBagState("idle"), 1100);
+                bagTimersRef.current.push(t1, t2);
+              }}
+            >
+              {bagState !== "idle" && <span className="mi-progress-fill" aria-hidden="true" />}
+              <span className="mi-progress-content">
+                {bagState === "added" ? <Check size={14} /> : <ShoppingBag size={14} />}
+              </span>
+            </button>
+            <LiquidHeartButton
+              active={isWished}
+              size={15}
+              className="tf-action-chip pn-hang-icon-btn"
+              title={isWished ? "Remove from Wishlist" : "Save to Wishlist"}
+              ariaLabel={isWished ? `Remove ${product.displayTitle} from wishlist` : `Save ${product.displayTitle} to wishlist`}
+              style={{
+                borderRadius: 10,
+                padding: "0 9px",
+                color: isWished ? "var(--terracotta)" : "var(--ink)",
+                borderColor: isWished ? "var(--terracotta)" : "var(--border)",
+              }}
+              onToggle={() => onToggleWishlist(product.id)}
+            />
+          </div>
         </div>
-      </div>
+      </VelocityTilt>
     </article>
   );
 }

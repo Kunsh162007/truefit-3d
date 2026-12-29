@@ -15,6 +15,9 @@ import {
 } from "lucide-react";
 import BeforeAfterSlider from "@/components/BeforeAfterSlider";
 import ThreeDTurntable from "@/components/ThreeDTurntable";
+import ProgressMorphButton from "@/components/micro/ProgressMorphButton";
+import SkeletonHandoffImage from "@/components/micro/SkeletonHandoffImage";
+import SquashToggle from "@/components/micro/SquashToggle";
 import { rescaleBodyMeasurements } from "@/lib/bodyMath";
 import { resolveProductColorVariant } from "@/lib/catalog";
 import {
@@ -683,14 +686,18 @@ export default function OutfitBuilderModal({
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.82rem", fontWeight: 600 }}>
-                <input
-                  type="checkbox"
+              <div
+                style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.82rem", fontWeight: 600 }}
+              >
+                <SquashToggle
+                  size="sm"
                   checked={consent}
-                  onChange={(e) => setConsent(e.target.checked)}
+                  onChange={(next) => setConsent(next)}
+                  ariaLabel="Confirm 18+ adult consent for virtual try-on"
+                  onIcon={<Check size={10} />}
+                  label={<span>I am 18+ and consent to try on outfits on my standing photo</span>}
                 />
-                I am 18+ and consent to try on outfits on my standing photo
-              </label>
+              </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                 <span style={{ fontSize: "0.78rem", fontWeight: 700 }}>Height: {heightCm} cm</span>
@@ -1194,17 +1201,25 @@ export default function OutfitBuilderModal({
               </div>
             )}
 
-            <button
-              type="button"
-              className="tf-primary-indigo-btn"
-              disabled={running || activeOrder.length < 2}
+            <ProgressMorphButton
+              loading={running}
+              progress={
+                running && activeOrder.length > 0
+                  ? Math.max(8, Math.round((Math.max(0, stages.length - 1) / activeOrder.length) * 100))
+                  : undefined
+              }
+              hasError={Boolean(runError)}
+              loadingLabel={progressMsg ?? "Fitting Layer"}
+              doneLabel="Complete Look Ready!"
+              disabled={activeOrder.length < 2}
               onClick={() => void handleRunChainedOutfit()}
-            >
-              <Sparkles size={16} />
-              {running
-                ? progressMsg ?? "Sending to Clothsy AI…"
-                : `Send to Clothsy AI & Preview (${activeOrder.length} Pieces)`}
-            </button>
+              idleContent={
+                <>
+                  <Sparkles size={16} />
+                  Send to Clothsy AI &amp; Preview ({activeOrder.length} Pieces)
+                </>
+              }
+            />
 
             <div style={{ fontSize: "0.72rem", color: "var(--muted)", lineHeight: 1.4 }}>
               Reviews your preprocessed photo locally first — nothing is sent to Clothsy AI until you click Send above.
@@ -1258,21 +1273,21 @@ export default function OutfitBuilderModal({
               ) : stageView === "slider" && finalStage && fitPass ? (
                 <BeforeAfterSlider beforeUrl={fitPass.previewDataUrl} afterUrl={finalStage.imageUrl} />
               ) : shownStage ? (
-                <div className="tf-stage-frame">
-                  <img
-                    src={shownStage.imageUrl}
-                    alt={shownStage.label}
-                    className="tf-stage-img"
-                  />
-                </div>
+                <SkeletonHandoffImage
+                  src={shownStage.imageUrl}
+                  alt={shownStage.label}
+                  wrapperClassName="tf-stage-frame"
+                  className="tf-stage-img"
+                  skeletonBorderRadius={10}
+                />
               ) : fitPass ? (
-                <div className="tf-stage-frame">
-                  <img
-                    src={fitPass.previewDataUrl}
-                    alt="Standing photo ready for layering"
-                    className="tf-stage-img"
-                  />
-                </div>
+                <SkeletonHandoffImage
+                  src={fitPass.previewDataUrl}
+                  alt="Standing photo ready for layering"
+                  wrapperClassName="tf-stage-frame"
+                  className="tf-stage-img"
+                  skeletonBorderRadius={10}
+                />
               ) : (
                 <div style={{ textAlign: "center", color: "var(--muted)", padding: 24, fontSize: "0.84rem" }}>
                   <Layers size={28} style={{ marginBottom: 8, opacity: 0.7 }} />

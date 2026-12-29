@@ -15,6 +15,10 @@ import {
   Star,
   X,
 } from "lucide-react";
+import LiquidHeartButton from "@/components/micro/LiquidHeartButton";
+import MagneticButton from "@/components/micro/MagneticButton";
+import SkeletonHandoffImage from "@/components/micro/SkeletonHandoffImage";
+import VelocityTilt from "@/components/micro/VelocityTilt";
 import { prewarmVisionModels } from "@/lib/clientVision";
 import {
   OutfitLayerSelection,
@@ -33,6 +37,8 @@ interface ProductDetailSectionProps {
   compareKeys: string[];
   compareCount: number;
   outfitSlots: Partial<Record<OutfitLayerSlot, OutfitLayerSelection>>;
+  isWishlisted?: boolean;
+  onToggleWishlist?: () => void;
   onSelectSize: (size: SizeCode) => void;
   onSelectColorIdx: (idx: number) => void;
   onOpenFittingRoom: (product: ProductItem, colorIdx: number) => void;
@@ -100,6 +106,8 @@ export default function ProductDetailSection({
   compareKeys,
   compareCount,
   outfitSlots,
+  isWishlisted = false,
+  onToggleWishlist,
   onSelectSize,
   onSelectColorIdx,
   onOpenFittingRoom,
@@ -113,6 +121,7 @@ export default function ProductDetailSection({
 }: ProductDetailSectionProps) {
   const [activeThumb, setActiveThumb] = useState(0);
   const [isPressingPhoto, setIsPressingPhoto] = useState(false);
+  const [bagAdded, setBagAdded] = useState(false);
   const longPressTimerRef = useRef<number | null>(null);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -179,60 +188,63 @@ export default function ProductDetailSection({
       className="tf-pdp-card"
       aria-label="Product details"
     >
-      {/* Left Gallery — Full Image Always Fitted Within Viewport */}
+      {/* Left Gallery — Full Image Always Fitted Within Viewport (#2 Skeleton Handoff + #8 Velocity Tilt) */}
       <div className="tf-pdp-gallery">
         <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
-          <div
-            className={`tf-pdp-photo-box tf-longpress-target ${isPressingPhoto ? "is-pressing" : ""}`}
-            onDragStart={(e) => e.preventDefault()}
-            onPointerDown={(e) => {
-              if (e.pointerType === "mouse" && e.button !== 0) return;
-              if ((e.target as HTMLElement | null)?.closest("button")) return;
-              clearPhotoLongPress();
-              pointerStartRef.current = { x: e.clientX, y: e.clientY };
-              setIsPressingPhoto(true);
-              longPressTimerRef.current = window.setTimeout(() => {
-                longPressTimerRef.current = null;
-                pointerStartRef.current = null;
-                setIsPressingPhoto(false);
-                if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-                  navigator.vibrate(18);
-                }
-                onToggleCompare(product.id, selectedColorIdx);
-              }, 450);
-            }}
-            onPointerMove={(e) => {
-              if (!pointerStartRef.current || longPressTimerRef.current === null) return;
-              const dx = e.clientX - pointerStartRef.current.x;
-              const dy = e.clientY - pointerStartRef.current.y;
-              if (Math.hypot(dx, dy) > 12) {
+          <VelocityTilt maxTiltDeg={4.5}>
+            <div
+              className={`tf-pdp-photo-box tf-longpress-target ${isPressingPhoto ? "is-pressing" : ""}`}
+              onDragStart={(e) => e.preventDefault()}
+              onPointerDown={(e) => {
+                if (e.pointerType === "mouse" && e.button !== 0) return;
+                if ((e.target as HTMLElement | null)?.closest("button")) return;
                 clearPhotoLongPress();
-              }
-            }}
-            onPointerUp={() => clearPhotoLongPress()}
-            onPointerCancel={() => clearPhotoLongPress()}
-            onPointerLeave={() => clearPhotoLongPress()}
-            onContextMenu={(e) => {
-              if (isPressingPhoto) e.preventDefault();
-            }}
-            style={
-              isComparing
-                ? { outline: "2px solid var(--ink)", outlineOffset: -2, cursor: "pointer", touchAction: "pan-y" }
-                : { cursor: "pointer", touchAction: "pan-y" }
-            }
-          >
-            <img
-              src={mainPhotoSrc}
-              alt={`${product.displayTitle} - ${activeSwatch?.name ?? "Default"}`}
-              draggable={false}
-              style={{
-                pointerEvents: "none",
-                filter: needsCssTint
-                  ? `hue-rotate(${selectedColorIdx * 38}deg) saturate(1.08)`
-                  : undefined,
-                transition: "filter 0.25s ease",
+                pointerStartRef.current = { x: e.clientX, y: e.clientY };
+                setIsPressingPhoto(true);
+                longPressTimerRef.current = window.setTimeout(() => {
+                  longPressTimerRef.current = null;
+                  pointerStartRef.current = null;
+                  setIsPressingPhoto(false);
+                  if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+                    navigator.vibrate(18);
+                  }
+                  onToggleCompare(product.id, selectedColorIdx);
+                }, 450);
               }}
-            />
+              onPointerMove={(e) => {
+                if (!pointerStartRef.current || longPressTimerRef.current === null) return;
+                const dx = e.clientX - pointerStartRef.current.x;
+                const dy = e.clientY - pointerStartRef.current.y;
+                if (Math.hypot(dx, dy) > 12) {
+                  clearPhotoLongPress();
+                }
+              }}
+              onPointerUp={() => clearPhotoLongPress()}
+              onPointerCancel={() => clearPhotoLongPress()}
+              onPointerLeave={() => clearPhotoLongPress()}
+              onContextMenu={(e) => {
+                if (isPressingPhoto) e.preventDefault();
+              }}
+              style={
+                isComparing
+                  ? { outline: "2px solid var(--ink)", outlineOffset: -2, cursor: "pointer", touchAction: "pan-y" }
+                  : { cursor: "pointer", touchAction: "pan-y" }
+              }
+            >
+              <SkeletonHandoffImage
+                src={mainPhotoSrc}
+                alt={`${product.displayTitle} - ${activeSwatch?.name ?? "Default"}`}
+                draggable={false}
+                wrapperStyle={{ width: "100%", height: "100%" }}
+                skeletonBorderRadius={10}
+                style={{
+                  pointerEvents: "none",
+                  filter: needsCssTint
+                    ? `hue-rotate(${selectedColorIdx * 38}deg) saturate(1.08)`
+                    : undefined,
+                  transition: "filter 0.25s ease",
+                }}
+              />
             <span
               style={{
                 position: "absolute",
@@ -345,6 +357,7 @@ export default function ProductDetailSection({
             </>
           )}
           </div>
+          </VelocityTilt>
           <div style={{ fontSize: "0.72rem", color: "var(--muted)", textAlign: "center" }}>
             Tip: Long-press image to select or deselect.
           </div>
@@ -711,31 +724,59 @@ export default function ProductDetailSection({
           </table>
         </div>
 
-        {/* Primary Bag + Virtual Try-On + Compare + Complete Look CTAs */}
+        {/* Primary Bag + Virtual Try-On + Liquid Heart + Compare + Complete Look CTAs */}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           {onAddToCart && (
-            <button
-              type="button"
-              className="tf-primary-indigo-btn"
+            <MagneticButton
+              className={`tf-primary-indigo-btn mi-progress-btn ${bagAdded ? "is-done" : ""}`}
               style={{ flex: "1 1 160px", width: "auto" }}
               disabled={!activeSpec.inStock}
-              onClick={() => onAddToCart(selectedSize, selectedColorIdx)}
+              onClick={() => {
+                setBagAdded(true);
+                onAddToCart(selectedSize, selectedColorIdx);
+                window.setTimeout(() => setBagAdded(false), 1100);
+              }}
             >
-              <ShoppingBag size={17} />
-              {activeSpec.inStock ? "Add to Bag" : "Selected Size Out of Stock"}
-            </button>
+              {bagAdded ? <Check size={17} /> : <ShoppingBag size={17} />}
+              {!activeSpec.inStock
+                ? "Selected Size Out of Stock"
+                : bagAdded
+                ? "Added to Bag!"
+                : "Add to Bag"}
+            </MagneticButton>
           )}
 
-          <button
-            type="button"
-            className={onAddToCart ? "tf-dark-cta-btn" : "tf-primary-indigo-btn"}
-            style={{ flex: "1 1 160px", width: "auto" }}
+          <div
+            style={{ flex: "1 1 160px", display: "flex" }}
             onMouseEnter={() => prewarmVisionModels()}
-            onClick={() => onOpenFittingRoom(product, selectedColorIdx)}
           >
-            <Sparkles size={17} />
-            Virtual Try-On
-          </button>
+            <MagneticButton
+              className={onAddToCart ? "tf-dark-cta-btn" : "tf-primary-indigo-btn"}
+              style={{ width: "100%" }}
+              onClick={() => onOpenFittingRoom(product, selectedColorIdx)}
+            >
+              <Sparkles size={17} />
+              Virtual Try-On
+            </MagneticButton>
+          </div>
+
+          {onToggleWishlist && (
+            <LiquidHeartButton
+              active={isWishlisted}
+              size={18}
+              className="tf-action-chip"
+              title={isWishlisted ? "Remove from Wishlist" : "Save to Wishlist"}
+              ariaLabel={isWishlisted ? "Remove from Wishlist" : "Save to Wishlist"}
+              style={{
+                borderRadius: 12,
+                padding: "0 14px",
+                minHeight: 44,
+                color: isWishlisted ? "var(--terracotta)" : "var(--ink)",
+                borderColor: isWishlisted ? "var(--terracotta)" : "var(--border-strong)",
+              }}
+              onToggle={() => onToggleWishlist()}
+            />
+          )}
 
           {outfitSlot && (
             <button

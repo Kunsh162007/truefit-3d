@@ -15,11 +15,13 @@ import {
   loadStoredCompare,
   loadStoredOutfitSlots,
   loadStoredTheme,
+  loadStoredWishlist,
   purgeStaleShopStorage,
   saveStoredCart,
   saveStoredCompare,
   saveStoredOutfitSlots,
   saveStoredTheme,
+  saveStoredWishlist,
   subscribeShopState,
 } from "@/lib/shopStateStorage";
 import {
@@ -81,12 +83,14 @@ export default function ProductWindowClient({
   const [compareExpanded, setCompareExpanded] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartEntry[]>([]);
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [storageReady, setStorageReady] = useState(false);
 
   useEffect(() => {
     purgeStaleShopStorage();
     setFitPass(loadSavedFitPass());
     setCartItems(loadStoredCart());
+    setWishlistIds(loadStoredWishlist());
     setCompareItems(loadStoredCompare());
     setOutfitSlots(loadStoredOutfitSlots());
 
@@ -100,6 +104,7 @@ export default function ProductWindowClient({
     const unsubscribe = subscribeShopState(() => {
       setFitPass(loadSavedFitPass());
       setCartItems(loadStoredCart());
+      setWishlistIds(loadStoredWishlist());
       setCompareItems(loadStoredCompare());
       setOutfitSlots(loadStoredOutfitSlots());
       const syncedTheme = loadStoredTheme();
@@ -155,6 +160,17 @@ export default function ProductWindowClient({
     if (!storageReady) return;
     saveStoredOutfitSlots(outfitSlots);
   }, [outfitSlots, storageReady]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    saveStoredWishlist(wishlistIds);
+  }, [wishlistIds, storageReady]);
+
+  function handleToggleWishlist() {
+    setWishlistIds((prev) =>
+      prev.includes(product.id) ? prev.filter((id) => id !== product.id) : [...prev, product.id]
+    );
+  }
 
   function handleSelectColorIdx(idx: number) {
     setSelectedColorIdx(idx);
@@ -355,6 +371,8 @@ export default function ProductWindowClient({
           compareKeys={compareKeys}
           compareCount={compareItems.length}
           outfitSlots={outfitSlots}
+          isWishlisted={wishlistIds.includes(product.id)}
+          onToggleWishlist={handleToggleWishlist}
           onSelectSize={setSelectedSize}
           onSelectColorIdx={handleSelectColorIdx}
           onOpenFittingRoom={(prod, cIdx) => {
@@ -683,6 +701,7 @@ export default function ProductWindowClient({
         open={cartOpen}
         items={cartItems}
         onRemoveItem={(k) => setCartItems((prev) => prev.filter((item) => item.key !== k))}
+        onClearCart={() => setCartItems([])}
         onClose={() => setCartOpen(false)}
       />
     </div>

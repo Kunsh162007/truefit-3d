@@ -2,6 +2,8 @@
 
 import React, { useState } from "react";
 import { Clock, Menu, Moon, Search, ShoppingBag, Sun, X } from "lucide-react";
+import OriginAwareMenu from "@/components/micro/OriginAwareMenu";
+import SquashToggle from "@/components/micro/SquashToggle";
 import { AuthUser } from "@/types/truefit";
 
 interface NavbarProps {
@@ -105,9 +107,9 @@ export default function Navbar({
           </a>
         </div>
 
-        {/* Search Bar + Search Button */}
+        {/* Search Bar + Search Button (#1 Search Expand + #5 Origin-Aware Recent Dropdown) */}
         <form
-          className="tf-search-form"
+          className={`tf-search-form ${searchQuery.trim() ? "has-query" : ""}`}
           onSubmit={(e) => {
             setSearchFocused(false);
             onSubmitSearch(e);
@@ -150,85 +152,85 @@ export default function Navbar({
                 <X size={14} />
               </button>
             )}
-            {showRecentDropdown && (
+            <OriginAwareMenu
+              open={showRecentDropdown}
+              origin="top left"
+              style={{
+                position: "absolute",
+                top: "calc(100% + 6px)",
+                left: 0,
+                right: 0,
+                zIndex: 60,
+                background: "var(--surface)",
+                border: "1px solid var(--border)",
+                borderRadius: 12,
+                boxShadow: "0 10px 28px var(--shadow-soft)",
+                padding: 6,
+              }}
+            >
               <div
                 style={{
-                  position: "absolute",
-                  top: "calc(100% + 6px)",
-                  left: 0,
-                  right: 0,
-                  zIndex: 60,
-                  background: "var(--surface)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 12,
-                  boxShadow: "0 10px 28px var(--shadow-soft)",
-                  padding: 6,
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "4px 8px 6px",
+                  fontSize: "0.7rem",
+                  fontWeight: 700,
+                  color: "var(--muted)",
                 }}
               >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    padding: "4px 8px 6px",
-                    fontSize: "0.7rem",
-                    fontWeight: 700,
-                    color: "var(--muted)",
-                  }}
-                >
-                  <span>Recent searches</span>
-                  {onClearRecentSearches && (
-                    <button
-                      type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        onClearRecentSearches();
-                      }}
-                      style={{
-                        border: "none",
-                        background: "transparent",
-                        color: "var(--ink-soft)",
-                        fontSize: "0.7rem",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                      }}
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                {recentSearches.map((q) => (
+                <span>Recent searches</span>
+                {onClearRecentSearches && (
                   <button
-                    key={q}
                     type="button"
                     onMouseDown={(e) => {
                       e.preventDefault();
-                      setSearchFocused(false);
-                      onSelectRecentSearch?.(q);
+                      onClearRecentSearches();
                     }}
                     style={{
-                      width: "100%",
                       border: "none",
                       background: "transparent",
-                      color: "var(--ink)",
-                      borderRadius: 8,
-                      padding: "7px 8px",
-                      fontSize: "0.82rem",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      textAlign: "left",
+                      color: "var(--ink-soft)",
+                      fontSize: "0.7rem",
+                      fontWeight: 700,
                       cursor: "pointer",
                     }}
                   >
-                    <Clock size={13} style={{ color: "var(--muted)", flexShrink: 0 }} />
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {q}
-                    </span>
+                    Clear
                   </button>
-                ))}
+                )}
               </div>
-            )}
+              {recentSearches.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    setSearchFocused(false);
+                    onSelectRecentSearch?.(q);
+                  }}
+                  style={{
+                    width: "100%",
+                    border: "none",
+                    background: "transparent",
+                    color: "var(--ink)",
+                    borderRadius: 8,
+                    padding: "7px 8px",
+                    fontSize: "0.82rem",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    textAlign: "left",
+                    cursor: "pointer",
+                  }}
+                >
+                  <Clock size={13} style={{ color: "var(--muted)", flexShrink: 0 }} />
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {q}
+                  </span>
+                </button>
+              ))}
+            </OriginAwareMenu>
           </div>
           <button type="submit" className="tf-search-btn">
             <Search size={14} />
@@ -236,18 +238,20 @@ export default function Navbar({
           </button>
         </form>
 
-        {/* Top-Right Corner: Dark Mode Toggle, Shopping Bag & Google Sign-In */}
+        {/* Top-Right Corner: Squash Dark Mode Toggle, Shopping Bag & Google Sign-In */}
         <div className="tf-nav-actions">
-          <button
-            type="button"
-            className="tf-action-chip tf-nav-theme-btn"
-            onClick={onToggleTheme}
-            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-          >
-            {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
-            <span className="tf-theme-label">{theme === "dark" ? "Light" : "Dark"}</span>
-          </button>
+          <div className="tf-action-chip tf-nav-theme-btn" style={{ padding: "4px 9px" }}>
+            <SquashToggle
+              size="sm"
+              checked={theme === "dark"}
+              onChange={() => onToggleTheme()}
+              ariaLabel={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              onIcon={<Moon size={10} />}
+              offIcon={<Sun size={10} />}
+              label={<span className="tf-theme-label">{theme === "dark" ? "Dark" : "Light"}</span>}
+            />
+          </div>
 
           <button
             type="button"

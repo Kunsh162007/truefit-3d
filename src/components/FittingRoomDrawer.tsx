@@ -18,6 +18,10 @@ import {
 import { QRCodeSVG } from "qrcode.react";
 import BeforeAfterSlider from "@/components/BeforeAfterSlider";
 import ThreeDTurntable from "@/components/ThreeDTurntable";
+import GlidingTabs from "@/components/micro/GlidingTabs";
+import ProgressMorphButton from "@/components/micro/ProgressMorphButton";
+import SkeletonHandoffImage from "@/components/micro/SkeletonHandoffImage";
+import SquashToggle from "@/components/micro/SquashToggle";
 import { resolveProductColorVariant } from "@/lib/catalog";
 import {
   ClientCachedEntry,
@@ -1313,89 +1317,88 @@ export default function FittingRoomDrawer({
           </div>
         </div>
 
-        {/* Guided 3-Step Segmented Pill Bar */}
+        {/* Guided 3-Step Segmented Pill Bar (#3 Tab Pill Glide) */}
         <div className="tf-drawer-steps-wrap" style={{ paddingTop: 0 }}>
-          <div className="tf-step-tabs">
-            <button
-              type="button"
-              className={`tf-step-tab ${step === 1 ? "active" : ""}`}
-              onClick={() => setStep(1)}
-            >
-              <span>1. Photo &amp; Height</span>
-              {photoReady && (
-                <span
-                  style={{
-                    width: 16,
-                    height: 16,
-                    borderRadius: 999,
-                    background: "var(--emerald-ink)",
-                    color: "var(--surface)",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Check size={11} strokeWidth={3} />
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              className={`tf-step-tab ${step === 2 ? "active" : ""}`}
-              disabled={!tryOnStarted}
-              onClick={() => {
-                if (tryOnStarted) setStep(2);
-              }}
-            >
-              2. Fit X-Ray
-            </button>
-
-            <button
-              type="button"
-              className={`tf-step-tab ${step === 3 ? "active" : ""}`}
-              disabled={!displayImageUrl}
-              onClick={() => {
-                if (displayImageUrl) void handleOpen3DSpin();
-              }}
-            >
-              3. 360° Spin
-            </button>
-          </div>
+          <GlidingTabs
+            variant="segmented"
+            ariaLabel="Fitting Room steps"
+            activeId={String(step)}
+            onChange={(id) => {
+              if (id === "1") setStep(1);
+              else if (id === "2" && tryOnStarted) setStep(2);
+              else if (id === "3" && displayImageUrl) void handleOpen3DSpin();
+            }}
+            items={[
+              {
+                id: "1",
+                label: (
+                  <>
+                    <span>1. Photo &amp; Height</span>
+                    {photoReady && (
+                      <span
+                        style={{
+                          width: 16,
+                          height: 16,
+                          borderRadius: 999,
+                          background: "var(--emerald-ink)",
+                          color: "var(--surface)",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <Check size={11} strokeWidth={3} />
+                      </span>
+                    )}
+                  </>
+                ),
+              },
+              {
+                id: "2",
+                disabled: !tryOnStarted,
+                label: "2. Fit X-Ray",
+              },
+              {
+                id: "3",
+                disabled: !displayImageUrl,
+                label: "3. 360° Spin",
+              },
+            ]}
+          />
         </div>
 
         <div className="tf-drawer-body">
           {/* ================= STEP 1: PHOTO, HEIGHT & SELFIE BLOCKER ================= */}
           {step === 1 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              {/* Consent Checkbox */}
-              <label
+              {/* Consent Toggle (#4 Toggle Squash) */}
+              <div
                 style={{
                   display: "flex",
-                  alignItems: "flex-start",
+                  alignItems: "center",
+                  justifyContent: "space-between",
                   gap: 10,
                   background: "var(--surface-elevated)",
                   border: consent ? "1.5px solid var(--emerald-border)" : "1.5px solid var(--rose-border)",
                   borderRadius: 12,
                   padding: "10px 12px",
-                  cursor: "pointer",
                   fontSize: "0.82rem",
                   color: "var(--ink)",
                 }}
               >
-                <input
-                  type="checkbox"
-                  checked={consent}
-                  onChange={(e) => setConsent(e.target.checked)}
-                  style={{ marginTop: 3, width: 16, height: 16, accentColor: "#b85a3a" }}
-                />
-                <span>
+                <div onClick={() => setConsent((v) => !v)} style={{ cursor: "pointer", flex: 1 }}>
                   <strong>I confirm I am 18+</strong> and agree to virtual try-on processing.
                   <span style={{ display: "block", fontSize: "0.73rem", color: "var(--muted)" }}>
                     Never upload photos of minors. Photos auto-delete after 24 hours.
                   </span>
-                </span>
-              </label>
+                </div>
+                <SquashToggle
+                  checked={consent}
+                  onChange={(next) => setConsent(next)}
+                  ariaLabel="Confirm 18+ adult consent for virtual try-on"
+                  onIcon={<Check size={11} />}
+                />
+              </div>
 
               {/* Height Slider + Fit Preference (Zero personal weight/build questions!) */}
               <div
@@ -1437,34 +1440,17 @@ export default function FittingRoomDrawer({
                   <div style={{ fontSize: "0.84rem", fontWeight: 700, marginBottom: 6 }}>
                     How Do You Like Clothes to Fit?
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
-                    {(["slim", "regular", "relaxed"] as FitPreference[]).map((pref) => (
-                      <button
-                        key={pref}
-                        type="button"
-                        onClick={() => handleFitPreferenceChange(pref)}
-                        style={{
-                          padding: "8px 6px",
-                          borderRadius: 10,
-                          border:
-                            fitPreference === pref
-                              ? "1.5px solid var(--terracotta)"
-                              : "1.5px solid var(--border-strong)",
-                          background: fitPreference === pref ? "var(--terracotta-soft)" : "var(--surface)",
-                          color: fitPreference === pref ? "var(--terracotta)" : "var(--ink-soft)",
-                          fontSize: "0.8rem",
-                          fontWeight: 700,
-                          textTransform: "capitalize",
-                        }}
-                      >
-                        {pref === "slim"
-                          ? "Slim / Fitted"
-                          : pref === "regular"
-                          ? "Regular"
-                          : "Relaxed / Loose"}
-                      </button>
-                    ))}
-                  </div>
+                  <GlidingTabs
+                    variant="segmented"
+                    ariaLabel="Fit preference"
+                    activeId={fitPreference}
+                    onChange={(next) => handleFitPreferenceChange(next as FitPreference)}
+                    items={[
+                      { id: "slim", label: "Slim / Fitted" },
+                      { id: "regular", label: "Regular" },
+                      { id: "relaxed", label: "Relaxed / Loose" },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -1488,32 +1474,25 @@ export default function FittingRoomDrawer({
                   We crop, clean the background, and enhance lighting right in your browser first — nothing is sent to Clothsy AI until you preview the processed photo and click Send.
                 </p>
 
-                <label
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 6,
-                    fontSize: "0.76rem",
-                    fontWeight: 600,
-                    color: "var(--ink-soft)",
-                    cursor: "pointer",
-                  }}
-                >
-                  <input
-                    type="checkbox"
+                <div style={{ display: "flex", justifyContent: "center" }}>
+                  <SquashToggle
+                    size="sm"
                     checked={removeBackground}
-                    onChange={(e) => {
-                      const next = e.target.checked;
+                    onChange={(next) => {
                       setRemoveBackground(next);
                       if (rawSourceFile) {
                         void handleStandingFilePicked(rawSourceFile, next);
                       }
                     }}
-                    style={{ accentColor: "#b85a3a" }}
+                    ariaLabel="Remove background and enhance lighting"
+                    onIcon={<Sparkles size={10} />}
+                    label={
+                      <span style={{ fontSize: "0.76rem", fontWeight: 600, color: "var(--ink-soft)" }}>
+                        Remove background &amp; enhance lighting
+                      </span>
+                    }
                   />
-                  Remove background (clean studio backdrop) &amp; enhance lighting
-                </label>
+                </div>
 
                 <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
                   <label
@@ -1828,17 +1807,20 @@ export default function FittingRoomDrawer({
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    className="tf-primary-indigo-btn"
-                    disabled={sendingToClothsy || processingPhoto}
+                  <ProgressMorphButton
+                    loading={sendingToClothsy}
+                    hasError={Boolean(photoError || tryOnError)}
+                    loadingLabel="Uploading & Fitting"
+                    doneLabel="Look Ready!"
+                    disabled={processingPhoto}
                     onClick={() => void handleSendPreprocessedToClothsy()}
-                  >
-                    <Sparkles size={16} />
-                    {sendingToClothsy
-                      ? "Sending to Clothsy AI…"
-                      : "Send to Clothsy AI & Start Try-On"}
-                  </button>
+                    idleContent={
+                      <>
+                        <Sparkles size={16} />
+                        Send to Clothsy AI &amp; Start Try-On
+                      </>
+                    }
+                  />
                   <div style={{ fontSize: "0.71rem", color: "var(--emerald-ink)", textAlign: "center" }}>
                     Nothing is sent to Clothsy AI until you click the button above.
                   </div>
@@ -2076,13 +2058,13 @@ export default function FittingRoomDrawer({
                         {stageView === "slider" && previewDataUrl ? (
                           <BeforeAfterSlider beforeUrl={previewDataUrl} afterUrl={displayImageUrl} />
                         ) : (
-                          <div className="tf-stage-frame">
-                            <img
-                              src={displayImageUrl}
-                              alt="Virtual try-on preview"
-                              className="tf-stage-img"
-                            />
-                          </div>
+                          <SkeletonHandoffImage
+                            src={displayImageUrl}
+                            alt="Virtual try-on preview"
+                            wrapperClassName="tf-stage-frame"
+                            className="tf-stage-img"
+                            skeletonBorderRadius={10}
+                          />
                         )}
                       </>
                     )}
@@ -2209,15 +2191,21 @@ export default function FittingRoomDrawer({
                   })}
                 </div>
 
-                <button
-                  type="button"
+                <ProgressMorphButton
                   className="tf-purple-3d-btn"
-                  onClick={() => void handleOpen3DSpin()}
+                  loading={threeDLoading}
+                  hasError={threeDJob?.status === "failed"}
+                  loadingLabel="Building 3D"
+                  doneLabel="3D Ready!"
                   disabled={!displayImageUrl || tryOnLoading}
-                >
-                  <Sparkles size={15} />
-                  Spin in 360° 3D
-                </button>
+                  onClick={() => void handleOpen3DSpin()}
+                  idleContent={
+                    <>
+                      <Sparkles size={15} />
+                      Spin in 360° 3D
+                    </>
+                  }
+                />
               </div>
 
               {!customSandbox &&

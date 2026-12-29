@@ -1,0 +1,686 @@
+/* ==================== PEHNAVA 10 PHYSICS & CRAFT MICRO-INTERACTIONS ==================== */
+
+/* 1. Search Expand */
+.mi-expand-search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.mi-expand-shell {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 240, 214, 0.28);
+  background: rgba(26, 17, 12, 0.56);
+  color: #fff4df;
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+  width: 34px;
+  transition:
+    width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.22s ease;
+}
+
+.mi-expand-shell.is-open {
+  width: min(278px, 60vw);
+  background: rgba(28, 18, 12, 0.92);
+  border-color: rgba(233, 193, 122, 0.65);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38), 0 0 0 2px rgba(214, 174, 104, 0.22);
+}
+
+.mi-expand-trigger {
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mi-expand-input {
+  flex: 1;
+  min-width: 0;
+  border: none !important;
+  outline: none;
+  background: transparent !important;
+  color: #fff5e5 !important;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0 4px 0 2px;
+  opacity: 0;
+  transform: translateX(6px);
+  transition: opacity 0.22s ease 0.06s, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.06s;
+}
+
+.mi-expand-shell.is-open .mi-expand-input {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.mi-expand-input::placeholder {
+  color: rgba(248, 228, 196, 0.62);
+}
+
+.mi-expand-clear {
+  border: none;
+  background: rgba(255, 240, 214, 0.14);
+  color: #fff3da;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  margin-right: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  animation: miPopIn 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (min-width: 769px) {
+  .tf-search-form {
+    max-width: 380px;
+    transition: max-width 0.36s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
+  }
+  .tf-search-form:focus-within,
+  .tf-search-form.has-query {
+    max-width: 560px;
+  }
+  .tf-search-form:focus-within .tf-search-input {
+    border-color: var(--terracotta);
+    box-shadow: 0 0 0 3px var(--terracotta-soft);
+  }
+}
+
+/* 2. Skeleton Handoff */
+.mi-skeleton-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: transparent;
+}
+
+.mi-skeleton-layer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(236, 222, 202, 0.65) 20%,
+    rgba(255, 248, 236, 0.92) 50%,
+    rgba(236, 222, 202, 0.65) 80%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.25s infinite linear;
+  opacity: 1;
+  transition: opacity 0.28s ease;
+  pointer-events: none;
+}
+
+[data-theme="dark"] .mi-skeleton-layer {
+  background: linear-gradient(
+    90deg,
+    rgba(51, 38, 30, 0.72) 20%,
+    rgba(74, 55, 42, 0.9) 50%,
+    rgba(51, 38, 30, 0.72) 80%
+  );
+  background-size: 200% 100%;
+}
+
+.mi-skeleton-wrap.is-loaded .mi-skeleton-layer {
+  opacity: 0;
+}
+
+.mi-skeleton-img {
+  opacity: 0;
+  filter: blur(7px);
+  transform: scale(0.985);
+  transition:
+    opacity 0.3s ease,
+    filter 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mi-skeleton-wrap.is-loaded .mi-skeleton-img {
+  opacity: 1;
+  filter: blur(0);
+  transform: scale(1);
+}
+
+/* 3. Tab Pill Glide */
+.mi-glide-tabs {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.mi-glide-indicator,
+.mi-glide-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  border-radius: 999px;
+  transition:
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease;
+  will-change: transform, width, height;
+}
+
+.mi-glide-indicator {
+  z-index: 1;
+}
+
+.mi-glide-ghost {
+  z-index: 0;
+  opacity: 0;
+}
+
+.mi-glide-tab-btn {
+  position: relative;
+  z-index: 2;
+  background: transparent !important;
+  border-color: transparent !important;
+  transition: color 0.2s ease, opacity 0.18s ease;
+}
+
+.mi-glide-tabs--segmented {
+  display: grid;
+  gap: 6px;
+  background: var(--surface-muted);
+  padding: 4px;
+  border-radius: 12px;
+}
+
+.mi-glide-tabs--segmented .mi-glide-indicator {
+  border-radius: 9px;
+  background: var(--accent);
+  box-shadow: 0 2px 8px var(--shadow-soft);
+}
+
+.mi-glide-tabs--segmented .mi-glide-ghost {
+  border-radius: 9px;
+  background: var(--chip-bg);
+}
+
+.mi-glide-tabs--segmented .mi-glide-tab-btn {
+  border: none;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.mi-glide-tabs--segmented .mi-glide-tab-btn.active {
+  color: var(--accent-contrast);
+}
+
+.mi-glide-tabs--valance {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mi-glide-tabs--valance .mi-glide-indicator {
+  background: #f3d7a0;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.24);
+}
+
+.mi-glide-tabs--valance .mi-glide-ghost {
+  background: rgba(214, 174, 104, 0.2);
+}
+
+.mi-glide-tabs--valance .mi-glide-tab-btn {
+  border: 1px solid rgba(214, 174, 104, 0.34) !important;
+  color: #f7e6c9;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.mi-glide-tabs--valance .mi-glide-tab-btn.active {
+  color: #26150b;
+  border-color: transparent !important;
+}
+
+.mi-glide-tabs--subrack {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mi-glide-tabs--subrack .mi-glide-indicator {
+  border-radius: 8px;
+  background: #b85a3a;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.mi-glide-tabs--subrack .mi-glide-ghost {
+  border-radius: 8px;
+  background: rgba(255, 232, 198, 0.14);
+}
+
+.mi-glide-tabs--subrack .mi-glide-tab-btn {
+  border: 1px solid rgba(255, 232, 198, 0.25) !important;
+  color: rgba(255, 239, 214, 0.88);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.mi-glide-tabs--subrack .mi-glide-tab-btn.active {
+  color: #fff;
+  border-color: transparent !important;
+}
+
+.mi-glide-tabs--chips {
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.mi-glide-tabs--chips .mi-glide-indicator {
+  background: #e9c17a;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.mi-glide-tabs--chips .mi-glide-ghost {
+  background: rgba(233, 193, 122, 0.22);
+}
+
+.mi-glide-tabs--chips .mi-glide-tab-btn {
+  background: rgba(28, 19, 14, 0.72) !important;
+  border: 1px solid rgba(233, 193, 122, 0.34) !important;
+  color: #f9ebd2;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+}
+
+.mi-glide-tabs--chips .mi-glide-tab-btn.active {
+  background: transparent !important;
+  color: #26160d;
+  border-color: transparent !important;
+}
+
+/* 4. Toggle Squash */
+.mi-squash-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+}
+
+.mi-squash-track {
+  position: relative;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border-strong);
+  padding: 2px;
+  flex-shrink: 0;
+  transition: background 0.22s ease, border-color 0.22s ease;
+}
+
+.mi-squash-switch.sm .mi-squash-track {
+  width: 38px;
+  height: 22px;
+}
+
+.mi-squash-switch.is-checked .mi-squash-track {
+  background: var(--terracotta);
+  border-color: var(--terracotta);
+}
+
+.mi-squash-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #fffaf3;
+  color: #3a2418;
+  box-shadow: 0 2px 6px rgba(24, 14, 9, 0.28);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    left 0.34s cubic-bezier(0.34, 1.56, 0.64, 1),
+    width 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.mi-squash-switch.sm .mi-squash-thumb {
+  width: 16px;
+  height: 16px;
+}
+
+.mi-squash-switch.is-checked .mi-squash-thumb {
+  left: calc(100% - 22px);
+}
+
+.mi-squash-switch.sm.is-checked .mi-squash-thumb {
+  left: calc(100% - 18px);
+}
+
+.mi-squash-switch:active .mi-squash-thumb,
+.mi-squash-switch.is-pressing .mi-squash-thumb {
+  width: 26px;
+  transform: scaleY(0.9);
+}
+
+.mi-squash-switch.sm:active .mi-squash-thumb,
+.mi-squash-switch.sm.is-pressing .mi-squash-thumb {
+  width: 21px;
+  transform: scaleY(0.9);
+}
+
+.mi-squash-switch.is-checked:active .mi-squash-thumb,
+.mi-squash-switch.is-checked.is-pressing .mi-squash-thumb {
+  left: calc(100% - 28px);
+}
+
+.mi-squash-switch.sm.is-checked:active .mi-squash-thumb,
+.mi-squash-switch.sm.is-checked.is-pressing .mi-squash-thumb {
+  left: calc(100% - 23px);
+}
+
+/* 5. Origin-Aware Menu */
+.mi-origin-menu {
+  transform-origin: var(--mi-origin, top center);
+  animation: miOriginBloom 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity, filter;
+}
+
+.mi-origin-menu.is-closing {
+  animation: miOriginCollapse 0.15s cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes miOriginBloom {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes miOriginCollapse {
+  from {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.88);
+    filter: blur(3px);
+  }
+}
+
+/* 6. Magnetic Button */
+.mi-magnetic-wrap {
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
+  will-change: transform;
+}
+
+.mi-magnetic-inner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+  transform: translate3d(var(--ix, 0px), var(--iy, 0px), 0);
+  will-change: transform;
+}
+
+/* 7. Button to Progress */
+.mi-progress-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.mi-progress-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(214, 174, 104, 0.32), rgba(233, 193, 122, 0.52));
+  transform-origin: left center;
+  transform: scaleX(var(--mi-prog, 0));
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+  pointer-events: none;
+}
+
+.mi-progress-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 250, 238, 0.28) 50%, transparent 100%);
+  animation: miProgressWave 1.15s infinite linear;
+  pointer-events: none;
+}
+
+.mi-progress-btn.is-done {
+  background: var(--emerald-soft) !important;
+  color: var(--emerald-ink) !important;
+  border-color: var(--emerald-border) !important;
+}
+
+.mi-progress-content {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+@keyframes miProgressWave {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+/* 8. Velocity Tilt */
+.mi-velocity-tilt {
+  position: relative;
+  transform-style: preserve-3d;
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) rotateZ(var(--rz, 0deg));
+  will-change: transform;
+}
+
+.mi-velocity-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 12;
+  opacity: var(--sheen-op, 0);
+  background: radial-gradient(
+    circle at var(--gx, 50%) var(--gy, 50%),
+    rgba(255, 244, 222, 0.22) 0%,
+    transparent 62%
+  );
+  transition: opacity 0.22s ease;
+}
+
+/* 9. Hold to Confirm */
+.mi-hold-btn {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 10px;
+  font-weight: 700;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transition: transform 0.14s ease, border-color 0.16s ease;
+}
+
+.mi-hold-btn.is-holding {
+  transform: scale(0.98);
+}
+
+.mi-hold-btn.is-nudge {
+  animation: miHoldShake 0.34s ease;
+}
+
+.mi-hold-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  pointer-events: none;
+}
+
+.mi-hold-content {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.mi-hold-ring-overlay {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 9;
+  background: rgba(28, 18, 12, 0.88);
+  color: #fff6e6;
+  border: 1px solid rgba(233, 193, 122, 0.55);
+  border-radius: 999px;
+  padding: 5px 10px 5px 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  pointer-events: none;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+  animation: miPopIn 0.15s ease;
+}
+
+@keyframes miHoldShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+/* 10. Liquid Heart */
+.mi-liquid-heart-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+}
+
+.mi-liquid-heart-svg {
+  overflow: visible;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.mi-liquid-heart-btn.is-bursting .mi-liquid-heart-svg {
+  animation: miHeartPop 0.48s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.mi-liquid-wave-group {
+  transform: translateY(var(--liq-y, 24px));
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mi-liquid-wave-path {
+  animation: miWaveSlosh 2.2s linear infinite;
+}
+
+.mi-liquid-droplet {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: #b85a3a;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.mi-liquid-heart-btn.is-bursting .mi-liquid-droplet {
+  animation: miDropletFly 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes miHeartPop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.34); }
+  65% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+
+@keyframes miWaveSlosh {
+  0% { transform: translateX(0px); }
+  100% { transform: translateX(-16px); }
+}
+
+@keyframes miDropletFly {
+  0% {
+    opacity: 0.95;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx, 0px), var(--dy, -14px)) scale(0.2);
+  }
+}
+
+@keyframes miPopIn {
+  from { opacity: 0; transform: scale(0.75); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mi-expand-shell,
+  .mi-expand-input,
+  .mi-skeleton-layer,
+  .mi-skeleton-img,
+  .mi-glide-indicator,
+  .mi-glide-ghost,
+  .mi-squash-thumb,
+  .mi-origin-menu,
+  .mi-magnetic-wrap,
+  .mi-magnetic-inner,
+  .mi-progress-fill,
+  .mi-progress-sheen,
+  .mi-velocity-tilt,
+  .mi-liquid-wave-group,
+  .mi-liquid-wave-path,
+  .mi-liquid-droplet {
+    animation: none !important;
+    transition: none !important;
+  }
+}

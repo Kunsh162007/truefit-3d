@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { AlertCircle, LogOut, ShieldCheck, UserCheck, X } from "lucide-react";
+import HoldToConfirmButton from "@/components/micro/HoldToConfirmButton";
 import { AuthProfileSync, AuthUser } from "@/types/truefit";
 
 interface AuthModalProps {
@@ -328,26 +329,19 @@ export default function AuthModal({
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => void signOut()}
-              style={{
-                border: "1px solid var(--rose-border)",
-                background: "var(--rose-soft)",
-                color: "var(--rose-ink)",
-                borderRadius: 10,
-                padding: "10px 14px",
-                fontWeight: 700,
-                fontSize: "0.84rem",
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 6,
-              }}
-            >
-              <LogOut size={15} />
-              Sign Out
-            </button>
+            <HoldToConfirmButton
+              variant="danger"
+              holdMs={800}
+              idleLabel={
+                <>
+                  <LogOut size={15} /> Hold to Sign Out
+                </>
+              }
+              holdingLabel="Signing Out…"
+              confirmedLabel="Signed Out"
+              style={{ width: "100%" }}
+              onConfirm={() => void signOut()}
+            />
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>

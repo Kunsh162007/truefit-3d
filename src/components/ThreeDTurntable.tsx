@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import { Pause, Play, RotateCw, Sparkles, Zap } from "lucide-react";
+import GlidingTabs from "@/components/micro/GlidingTabs";
+import SquashToggle from "@/components/micro/SquashToggle";
 import { SizeCode, ThreeDJobRecord, ThreeDMode } from "@/types/truefit";
 
 interface ThreeDTurntableProps {
@@ -67,66 +69,52 @@ export default function ThreeDTurntable({
           padding: "8px 10px",
         }}
       >
-        <div style={{ display: "flex", gap: 6 }}>
-          <button
-            type="button"
-            onClick={() => onModeChange("fast")}
-            style={{
-              border: "none",
-              borderRadius: 8,
-              padding: "6px 10px",
-              fontSize: "0.76rem",
-              fontWeight: 700,
-              background: mode === "fast" ? "var(--accent)" : "transparent",
-              color: mode === "fast" ? "var(--accent-contrast)" : "var(--ink-soft)",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 4,
-            }}
-          >
-            <Zap size={13} />
-            Fast 3D (~3s)
-          </button>
-          <button
-            type="button"
-            onClick={() => onModeChange("hd")}
-            style={{
-              border: "none",
-              borderRadius: 8,
-              padding: "6px 10px",
-              fontSize: "0.76rem",
-              fontWeight: 700,
-              background: mode === "hd" ? "var(--terracotta)" : "transparent",
-              color: mode === "hd" ? "#fff7ea" : "var(--ink-soft)",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 4,
-            }}
-          >
-            <Sparkles size={13} />
-            HD 3D (~18s)
-          </button>
-        </div>
-        <div style={{ display: "flex", gap: 6 }}>
-          <button
-            type="button"
-            onClick={() => setAutoRotate((v) => !v)}
+        <GlidingTabs
+          variant="segmented"
+          ariaLabel="3D rendering speed"
+          activeId={mode}
+          onChange={(nextMode) => onModeChange(nextMode as ThreeDMode)}
+          items={[
+            {
+              id: "fast",
+              label: (
+                <>
+                  <Zap size={13} /> Fast 3D (~3s)
+                </>
+              ),
+            },
+            {
+              id: "hd",
+              label: (
+                <>
+                  <Sparkles size={13} /> HD 3D (~18s)
+                </>
+              ),
+            },
+          ]}
+        />
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <div
             style={{
               border: "1px solid var(--border)",
               background: "var(--surface)",
               color: "var(--ink)",
-              borderRadius: 8,
-              padding: "5px 9px",
+              borderRadius: 999,
+              padding: "3px 9px",
               fontSize: "0.74rem",
               fontWeight: 700,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 4,
             }}
           >
-            {autoRotate ? <Pause size={12} /> : <Play size={12} />}
-            {autoRotate ? "Pause" : "Spin"}
-          </button>
+            <SquashToggle
+              size="sm"
+              checked={autoRotate}
+              onChange={(next) => setAutoRotate(next)}
+              ariaLabel="Toggle 360 auto-spin"
+              onIcon={<Play size={9} />}
+              offIcon={<Pause size={9} />}
+              label={<span>{autoRotate ? "Spinning" : "Paused"}</span>}
+            />
+          </div>
           <button
             type="button"
             onClick={() => onGenerate(mode)}

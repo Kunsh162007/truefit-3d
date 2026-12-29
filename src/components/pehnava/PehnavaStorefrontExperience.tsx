@@ -9,7 +9,6 @@ import {
   Menu,
   Moon,
   RotateCcw,
-  Search,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
@@ -21,6 +20,12 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
+import ExpandableSearch from "@/components/micro/ExpandableSearch";
+import GlidingTabs from "@/components/micro/GlidingTabs";
+import LiquidHeartButton from "@/components/micro/LiquidHeartButton";
+import MagneticButton from "@/components/micro/MagneticButton";
+import OriginAwareMenu from "@/components/micro/OriginAwareMenu";
+import SquashToggle from "@/components/micro/SquashToggle";
 import { playShopChime } from "@/components/pehnava/PehnavaAudio";
 import RollingShutterOverlay from "@/components/pehnava/RollingShutterOverlay";
 import { AuthUser, ProductItem, SIZE_ORDER, SizeCode } from "@/types/truefit";
@@ -383,46 +388,49 @@ export default function PehnavaStorefrontExperience({
             >
               Collections <ChevronDown size={13} />
             </button>
-            {collectionsOpen && (
-              <div className="pn-collections-menu" role="menu">
-                <button type="button" onClick={() => handlePickCategory("all")}>
-                  All Outfits ({products.length})
-                </button>
-                <button type="button" onClick={() => handlePickCategory("party")}>
-                  Evening &amp; Party Wear ({products.filter((p) => p.occasions.includes("Party")).length})
-                </button>
-                <button type="button" onClick={() => handlePickCategory("coat")}>
-                  Coats &amp; Blazers ({products.filter((p) => p.category === "coat").length})
-                </button>
-                <button type="button" onClick={() => handlePickCategory("jacket")}>
-                  Jackets ({products.filter((p) => p.category === "jacket").length})
-                </button>
-                <button type="button" onClick={() => handlePickCategory("tshirt")}>
-                  T-Shirts &amp; Polos ({products.filter((p) => p.category === "tshirt").length})
-                </button>
-                <button type="button" onClick={() => handlePickCategory("shirt")}>
-                  Shirts ({products.filter((p) => p.category === "shirt").length})
-                </button>
-                <button type="button" onClick={() => handlePickCategory("jeans")}>
-                  Jeans ({products.filter((p) => p.category === "jeans").length})
-                </button>
-                <button type="button" onClick={() => handlePickCategory("trousers")}>
-                  Trousers ({products.filter((p) => p.category === "trousers").length})
-                </button>
-                <button type="button" onClick={() => handlePickCategory("joggers")}>
-                  Joggers ({products.filter((p) => p.category === "joggers").length})
-                </button>
-                <button type="button" onClick={() => handlePickCategory("hoodie")}>
-                  Hoodies ({products.filter((p) => p.category === "hoodie").length})
-                </button>
-                <button type="button" onClick={() => handlePickCategory("sweater")}>
-                  Sweaters ({products.filter((p) => p.category === "sweater").length})
-                </button>
-                <button type="button" onClick={() => handlePickCategory("dress")}>
-                  Party Dresses ({products.filter((p) => p.category === "dress").length})
-                </button>
-              </div>
-            )}
+            <OriginAwareMenu
+              open={collectionsOpen}
+              origin="top center"
+              className="pn-collections-menu"
+              role="menu"
+            >
+              <button type="button" onClick={() => handlePickCategory("all")}>
+                All Outfits ({products.length})
+              </button>
+              <button type="button" onClick={() => handlePickCategory("party")}>
+                Evening &amp; Party Wear ({products.filter((p) => p.occasions.includes("Party")).length})
+              </button>
+              <button type="button" onClick={() => handlePickCategory("coat")}>
+                Coats &amp; Blazers ({products.filter((p) => p.category === "coat").length})
+              </button>
+              <button type="button" onClick={() => handlePickCategory("jacket")}>
+                Jackets ({products.filter((p) => p.category === "jacket").length})
+              </button>
+              <button type="button" onClick={() => handlePickCategory("tshirt")}>
+                T-Shirts &amp; Polos ({products.filter((p) => p.category === "tshirt").length})
+              </button>
+              <button type="button" onClick={() => handlePickCategory("shirt")}>
+                Shirts ({products.filter((p) => p.category === "shirt").length})
+              </button>
+              <button type="button" onClick={() => handlePickCategory("jeans")}>
+                Jeans ({products.filter((p) => p.category === "jeans").length})
+              </button>
+              <button type="button" onClick={() => handlePickCategory("trousers")}>
+                Trousers ({products.filter((p) => p.category === "trousers").length})
+              </button>
+              <button type="button" onClick={() => handlePickCategory("joggers")}>
+                Joggers ({products.filter((p) => p.category === "joggers").length})
+              </button>
+              <button type="button" onClick={() => handlePickCategory("hoodie")}>
+                Hoodies ({products.filter((p) => p.category === "hoodie").length})
+              </button>
+              <button type="button" onClick={() => handlePickCategory("sweater")}>
+                Sweaters ({products.filter((p) => p.category === "sweater").length})
+              </button>
+              <button type="button" onClick={() => handlePickCategory("dress")}>
+                Party Dresses ({products.filter((p) => p.category === "dress").length})
+              </button>
+            </OriginAwareMenu>
           </div>
           <button type="button" onClick={onOpenAbout}>
             About
@@ -455,15 +463,11 @@ export default function PehnavaStorefrontExperience({
           >
             {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
           </button>
-          <button
-            type="button"
-            className="pn-icon-btn"
-            aria-label="Search clothing"
-            title="Search clothing"
-            onClick={onOpenSearch}
-          >
-            <Search size={16} />
-          </button>
+          <ExpandableSearch
+            products={products}
+            onOpenTryOn={onOpenTryOn}
+            onOpenFullModal={onOpenSearch}
+          />
           <button
             type="button"
             className="pn-icon-btn"
@@ -596,65 +600,68 @@ export default function PehnavaStorefrontExperience({
                           <span className="pn-dot-core" />
                         </button>
 
-                        {isOpen && (
-                          <div className="pn-mannequin-card" role="dialog" aria-label={prod.displayTitle}>
-                            <button
-                              type="button"
-                              className="pn-card-close-x"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setActiveMannequinIdx(null);
-                              }}
-                              aria-label="Close product preview"
-                            >
-                              <X size={12} />
-                            </button>
-                            <img
-                              src={prod.imageUrl}
-                              alt={prod.displayTitle}
-                              className="pn-mannequin-thumb"
-                            />
-                            <div className="pn-mannequin-meta">
-                              <span className="pn-mannequin-tag">Best Seller</span>
-                              <h4>{prod.displayTitle}</h4>
-                              <div className="pn-mannequin-price">
-                                ₹{prod.price.toLocaleString("en-IN")}
-                              </div>
-                              <div className="pn-mannequin-actions">
-                                <button
-                                  type="button"
-                                  className="pn-mini-cta primary"
-                                  onClick={() => onOpenTryOn(prod, 0)}
-                                >
-                                  <Sparkles size={11} /> Try On
-                                </button>
-                                <button
-                                  type="button"
-                                  className="pn-mini-cta"
-                                  onClick={() => onAddToCart(prod, firstInStock, 0)}
-                                >
-                                  <ShoppingBag size={11} /> Add
-                                </button>
-                                <button
-                                  type="button"
-                                  className="pn-mini-cta icon"
-                                  aria-label="Save to wishlist"
-                                  onClick={() => onToggleWishlist(prod.id)}
-                                >
-                                  <Heart size={12} fill={isWished ? "#b85a3a" : "none"} />
-                                </button>
-                              </div>
-                              <a
-                                href={`/product/${encodeURIComponent(prod.id)}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="pn-view-link"
-                              >
-                                View Product →
-                              </a>
+                        <OriginAwareMenu
+                          open={isOpen}
+                          origin="bottom center"
+                          className="pn-mannequin-card"
+                          role="dialog"
+                          ariaLabel={prod.displayTitle}
+                        >
+                          <button
+                            type="button"
+                            className="pn-card-close-x"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveMannequinIdx(null);
+                            }}
+                            aria-label="Close product preview"
+                          >
+                            <X size={12} />
+                          </button>
+                          <img
+                            src={prod.imageUrl}
+                            alt={prod.displayTitle}
+                            className="pn-mannequin-thumb"
+                          />
+                          <div className="pn-mannequin-meta">
+                            <span className="pn-mannequin-tag">Best Seller</span>
+                            <h4>{prod.displayTitle}</h4>
+                            <div className="pn-mannequin-price">
+                              ₹{prod.price.toLocaleString("en-IN")}
                             </div>
+                            <div className="pn-mannequin-actions">
+                              <button
+                                type="button"
+                                className="pn-mini-cta primary"
+                                onClick={() => onOpenTryOn(prod, 0)}
+                              >
+                                <Sparkles size={11} /> Try On
+                              </button>
+                              <button
+                                type="button"
+                                className="pn-mini-cta"
+                                onClick={() => onAddToCart(prod, firstInStock, 0)}
+                              >
+                                <ShoppingBag size={11} /> Add
+                              </button>
+                              <LiquidHeartButton
+                                active={isWished}
+                                size={13}
+                                className="pn-mini-cta icon"
+                                ariaLabel="Save to wishlist"
+                                onToggle={() => onToggleWishlist(prod.id)}
+                              />
+                            </div>
+                            <a
+                              href={`/product/${encodeURIComponent(prod.id)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="pn-view-link"
+                            >
+                              View Product →
+                            </a>
                           </div>
-                        )}
+                        </OriginAwareMenu>
                       </div>
                     );
                   })}
@@ -790,14 +797,13 @@ export default function PehnavaStorefrontExperience({
               >
                 <ShoppingBag size={11} /> Add
               </button>
-              <button
-                type="button"
+              <LiquidHeartButton
+                active={mobileMannequinWished}
+                size={13}
                 className="pn-mini-cta icon"
-                aria-label="Save to wishlist"
-                onClick={() => onToggleWishlist(mobileMannequinProd.id)}
-              >
-                <Heart size={12} fill={mobileMannequinWished ? "#b85a3a" : "none"} />
-              </button>
+                ariaLabel="Save to wishlist"
+                onToggle={() => onToggleWishlist(mobileMannequinProd.id)}
+              />
             </div>
             <a
               href={`/product/${encodeURIComponent(mobileMannequinProd.id)}`}
@@ -844,21 +850,19 @@ export default function PehnavaStorefrontExperience({
           )}
 
           <div className="pn-cta-row">
-            <button
-              type="button"
+            <MagneticButton
               className="pn-cta-cream"
               onClick={() => openWardrobeNewTab("all")}
             >
               <span>Shop Now</span>
               <ArrowRight size={17} />
-            </button>
-            <button
-              type="button"
+            </MagneticButton>
+            <MagneticButton
               className="pn-cta-brown"
               onClick={handleEnterShop}
             >
               <span>Walk Inside Shop</span>
-            </button>
+            </MagneticButton>
           </div>
 
           <div className="pn-trust-strip" role="list" aria-label="Shopping assurances">
@@ -890,32 +894,33 @@ export default function PehnavaStorefrontExperience({
             <span className="pn-hud-hint">
               Hover or tap any clothing rack to explore collections
             </span>
-            <button
-              type="button"
+            <MagneticButton
               className="pn-hud-pill primary"
               onClick={() => openWardrobeNewTab("all")}
             >
               Open Full Wardrobe ({products.length}) <ArrowRight size={14} />
-            </button>
+            </MagneticButton>
           </div>
 
-          <div className="pn-interior-chip-bar" role="navigation" aria-label="Shop racks">
-            {interiorZones.map((zone) => (
-              <button
-                key={zone.id}
-                type="button"
-                className={`pn-rack-chip ${hoveredZoneId === zone.id ? "is-active" : ""}`}
-                onMouseEnter={() => {
-                  setHoveredZoneId(zone.id);
-                  panToPercent(zone.leftPct + zone.widthPct / 2);
-                }}
-                onMouseLeave={() => setHoveredZoneId(null)}
-                onClick={() => handlePickCategory(zone.categoryFilter)}
-              >
-                {zone.title} ({countForZone(zone.categories)})
-              </button>
-            ))}
-          </div>
+          <GlidingTabs
+            variant="chips"
+            role="navigation"
+            ariaLabel="Shop racks"
+            className="pn-interior-chip-bar"
+            activeId={hoveredZoneId ?? ""}
+            onChange={(zoneId) => {
+              const found = interiorZones.find((z) => z.id === zoneId);
+              if (found) {
+                setHoveredZoneId(found.id);
+                panToPercent(found.leftPct + found.widthPct / 2);
+                handlePickCategory(found.categoryFilter);
+              }
+            }}
+            items={interiorZones.map((zone) => ({
+              id: zone.id,
+              label: `${zone.title} (${countForZone(zone.categories)})`,
+            }))}
+          />
         </div>
       )}
 
@@ -1029,14 +1034,56 @@ export default function PehnavaStorefrontExperience({
                 >
                   <RotateCcw size={14} /> Replay Opening Shutter
                 </button>
-                <button type="button" onClick={() => setSoundEnabled((v) => !v)}>
-                  {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
-                  {soundEnabled ? "Sound: Enabled" : "Sound: Muted"}
-                </button>
-                <button type="button" onClick={onToggleTheme}>
-                  {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
-                  {theme === "dark" ? "Theme: Dark" : "Theme: Light"}
-                </button>
+                <div
+                  style={{
+                    border: "1px solid rgba(214, 174, 104, 0.28)",
+                    background: "rgba(255, 244, 224, 0.07)",
+                    borderRadius: 11,
+                    padding: "8px 12px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                  }}
+                >
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: "0.84rem", fontWeight: 700 }}>
+                    {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+                    {soundEnabled ? "Sound: Enabled" : "Sound: Muted"}
+                  </span>
+                  <SquashToggle
+                    size="sm"
+                    checked={soundEnabled}
+                    onChange={(next) => setSoundEnabled(next)}
+                    ariaLabel="Toggle sound effects"
+                    onIcon={<Volume2 size={10} />}
+                    offIcon={<VolumeX size={10} />}
+                  />
+                </div>
+                <div
+                  style={{
+                    border: "1px solid rgba(214, 174, 104, 0.28)",
+                    background: "rgba(255, 244, 224, 0.07)",
+                    borderRadius: 11,
+                    padding: "8px 12px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                  }}
+                >
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: "0.84rem", fontWeight: 700 }}>
+                    {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
+                    {theme === "dark" ? "Theme: Dark" : "Theme: Light"}
+                  </span>
+                  <SquashToggle
+                    size="sm"
+                    checked={theme === "dark"}
+                    onChange={() => onToggleTheme()}
+                    ariaLabel="Toggle light and dark theme"
+                    onIcon={<Moon size={10} />}
+                    offIcon={<Sun size={10} />}
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={() => {

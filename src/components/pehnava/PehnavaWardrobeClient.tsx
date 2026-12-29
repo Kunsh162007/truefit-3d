@@ -21,6 +21,10 @@ import JudgeSandboxModal from "@/components/JudgeSandboxModal";
 import Navbar from "@/components/Navbar";
 import OutfitBuilderModal from "@/components/OutfitBuilderModal";
 import StoreOwnerModal from "@/components/StoreOwnerModal";
+import GlidingTabs from "@/components/micro/GlidingTabs";
+import HoldToConfirmButton from "@/components/micro/HoldToConfirmButton";
+import MagneticButton from "@/components/micro/MagneticButton";
+import VelocityTilt from "@/components/micro/VelocityTilt";
 import WardrobeHangerItem from "@/components/pehnava/WardrobeHangerItem";
 import { clearClientTryOnCache } from "@/lib/clientTryOnCache";
 import { evaluateProductFit } from "@/lib/fitEngine";
@@ -770,37 +774,28 @@ export default function PehnavaWardrobeClient({
                 >
                   Photo Ready • {fitPass.heightCm} cm
                 </button>
-                <button
-                  type="button"
-                  title="Forget saved photo"
-                  aria-label="Forget saved photo"
-                  onClick={() => {
+                <HoldToConfirmButton
+                  variant="pill"
+                  holdMs={850}
+                  idleLabel="Hold to Forget"
+                  holdingLabel="Forgetting…"
+                  confirmedLabel="Cleared"
+                  ariaLabel="Hold to forget saved photo"
+                  onConfirm={() => {
                     clearSavedFitPass();
                     clearClientTryOnCache();
                     setFitPass(null);
                   }}
-                  style={{
-                    border: "none",
-                    background: "transparent",
-                    color: "inherit",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    padding: 0,
-                  }}
-                >
-                  <X size={13} />
-                </button>
+                />
               </div>
             )}
-            <button
-              type="button"
+            <MagneticButton
               className="tf-action-chip"
               onClick={() => handleOpenOutfitBuilder()}
             >
               <Sparkles size={13} /> Style Complete Look
-            </button>
-            <button
-              type="button"
+            </MagneticButton>
+            <MagneticButton
               className="tf-action-chip"
               onClick={() => {
                 if (!canStartTryOnForItem("custom:outfit")) return;
@@ -808,7 +803,7 @@ export default function PehnavaWardrobeClient({
               }}
             >
               <Upload size={13} /> Try Custom Outfit
-            </button>
+            </MagneticButton>
             <button
               type="button"
               className={`tf-action-chip ${activeCategory === "wishlist" ? "amber" : ""}`}
@@ -899,7 +894,7 @@ export default function PehnavaWardrobeClient({
               {WARDROBE_PORTIONS.map((portion) => {
                 const sectionItems = products.filter(portion.match);
                 return (
-                  <div key={portion.id} className="pn-overview-portion">
+                  <VelocityTilt key={portion.id} maxTiltDeg={3.5} className="pn-overview-portion">
                     {/* Clickable Wooden Valance Header -> Zooms into this portion */}
                     <button
                       type="button"
@@ -967,7 +962,7 @@ export default function PehnavaWardrobeClient({
                         <ChevronRight size={15} />
                       </button>
                     </div>
-                  </div>
+                  </VelocityTilt>
                 );
               })}
             </div>
@@ -977,66 +972,45 @@ export default function PehnavaWardrobeClient({
           <div className="pn-portion-stage">
             {/* Warm Walnut Architectural Valance: Quick Portion Switcher + Filters */}
             <div className="pn-portion-valance">
-              <div className="pn-portion-tabs" role="tablist" aria-label="Wardrobe portions">
-                <button
-                  type="button"
-                  className="pn-portion-tab"
-                  onClick={returnToOverview}
-                >
-                  All Portions
-                </button>
-                <button
-                  type="button"
-                  className={`pn-portion-tab ${activeCategory === "all" ? "active" : ""}`}
-                  onClick={() => openPortion("all")}
-                >
-                  All ({products.length})
-                </button>
-                {WARDROBE_PORTIONS.map((p) => {
-                  const count = products.filter(p.match).length;
-                  const isActive = activePortion?.id === p.id;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className={`pn-portion-tab ${isActive ? "active" : ""}`}
-                      onClick={() => openPortion(p.id)}
-                    >
-                      {p.label.split("&")[0].trim()} ({count})
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  className={`pn-portion-tab ${activeCategory === "bestsellers" ? "active" : ""}`}
-                  onClick={() => openPortion("bestsellers")}
-                >
-                  Best Sellers
-                </button>
-                <button
-                  type="button"
-                  className={`pn-portion-tab ${activeCategory === "party" ? "active" : ""}`}
-                  onClick={() => openPortion("party")}
-                >
-                  Party Edit
-                </button>
-              </div>
+              <GlidingTabs
+                variant="valance"
+                ariaLabel="Wardrobe portions"
+                className="pn-portion-tabs"
+                activeId={
+                  activePortion?.id ??
+                  (activeCategory === "all" ||
+                  activeCategory === "bestsellers" ||
+                  activeCategory === "party"
+                    ? activeCategory
+                    : "")
+                }
+                onChange={(nextId) => {
+                  if (nextId === "__overview") returnToOverview();
+                  else openPortion(nextId);
+                }}
+                items={[
+                  { id: "__overview", label: "All Portions" },
+                  { id: "all", label: `All (${products.length})` },
+                  ...WARDROBE_PORTIONS.map((p) => ({
+                    id: p.id,
+                    label: `${p.label.split("&")[0].trim()} (${products.filter(p.match).length})`,
+                  })),
+                  { id: "bestsellers", label: "Best Sellers" },
+                  { id: "party", label: "Party Edit" },
+                ]}
+              />
 
               {/* Sub-Rack Tabs + Sort / Size / Colour Controls */}
               <div className="pn-portion-controls-row">
                 {activePortion?.subTabs && (
-                  <div className="pn-subtabs">
-                    {activePortion.subTabs.map((sub) => (
-                      <button
-                        key={sub.id}
-                        type="button"
-                        className={`pn-subtab-btn ${activeCategory === sub.id ? "active" : ""}`}
-                        onClick={() => openPortion(sub.id)}
-                      >
-                        {sub.label}
-                      </button>
-                    ))}
-                  </div>
+                  <GlidingTabs
+                    variant="subrack"
+                    ariaLabel="Sub-rack categories"
+                    className="pn-subtabs"
+                    activeId={activeCategory}
+                    onChange={(subId) => openPortion(subId)}
+                    items={activePortion.subTabs}
+                  />
                 )}
 
                 <div className="pn-portion-filters">
@@ -1406,6 +1380,7 @@ export default function PehnavaWardrobeClient({
         open={cartOpen}
         items={cartItems}
         onRemoveItem={(k) => setCartItems((prev) => prev.filter((item) => item.key !== k))}
+        onClearCart={() => setCartItems([])}
         onClose={() => setCartOpen(false)}
       />
     </div>

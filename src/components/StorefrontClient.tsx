@@ -401,6 +401,7 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
         open={cartOpen}
         items={cartItems}
         onRemoveItem={(k) => setCartItems((prev) => prev.filter((item) => item.key !== k))}
+        onClearCart={() => setCartItems([])}
         onClose={() => setCartOpen(false)}
       />
 

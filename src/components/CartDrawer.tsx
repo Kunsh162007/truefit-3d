@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { CheckCircle2, ShoppingBag, Trash2, X } from "lucide-react";
+import HoldToConfirmButton from "@/components/micro/HoldToConfirmButton";
 import { SizeCode } from "@/types/truefit";
 
 export interface CartEntry {
@@ -20,13 +21,27 @@ interface CartDrawerProps {
   open: boolean;
   items: CartEntry[];
   onRemoveItem: (key: string) => void;
+  onClearCart?: () => void;
   onClose: () => void;
 }
 
-export default function CartDrawer({ open, items, onRemoveItem, onClose }: CartDrawerProps) {
+export default function CartDrawer({
+  open,
+  items,
+  onRemoveItem,
+  onClearCart,
+  onClose,
+}: CartDrawerProps) {
+  const [orderConfirmed, setOrderConfirmed] = useState<{
+    count: number;
+    totalText: string;
+  } | null>(null);
+
   if (!open) return null;
 
   const total = items.reduce((sum, item) => sum + item.price, 0);
+  const totalText =
+    items[0]?.currency === "USD" ? `$${total}` : `₹${total.toLocaleString("en-IN")}`;
 
   return (
     <div
@@ -35,7 +50,10 @@ export default function CartDrawer({ open, items, onRemoveItem, onClose }: CartD
       aria-modal="true"
       aria-label="Shopping Bag"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) {
+          setOrderConfirmed(null);
+          onClose();
+        }
       }}
     >
       <aside className="tf-drawer-panel" style={{ maxWidth: 420 }}>
@@ -46,7 +64,10 @@ export default function CartDrawer({ open, items, onRemoveItem, onClose }: CartD
           </h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              setOrderConfirmed(null);
+              onClose();
+            }}
             aria-label="Close Shopping Bag"
             style={{
               border: "1px solid var(--border)",
@@ -66,7 +87,38 @@ export default function CartDrawer({ open, items, onRemoveItem, onClose }: CartD
         </div>
 
         <div className="tf-drawer-body">
-          {items.length === 0 ? (
+          {orderConfirmed ? (
+            <div
+              style={{
+                background: "var(--emerald-soft)",
+                border: "1.5px solid var(--emerald-border)",
+                borderRadius: 16,
+                padding: 20,
+                color: "var(--emerald-ink)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 10,
+                textAlign: "center",
+                marginTop: 18,
+              }}
+            >
+              <CheckCircle2 size={32} style={{ margin: "0 auto" }} />
+              <strong style={{ fontSize: "1.05rem" }}>Pehnava Order Confirmed</strong>
+              <p style={{ fontSize: "0.84rem", color: "var(--ink-soft)", lineHeight: 1.5 }}>
+                {orderConfirmed.count} verified-fit item{orderConfirmed.count === 1 ? "" : "s"} ({orderConfirmed.totalText}) confirmed with Pehnava express dispatch.
+              </p>
+              <button
+                type="button"
+                className="tf-dark-cta-btn"
+                onClick={() => {
+                  setOrderConfirmed(null);
+                  onClose();
+                }}
+              >
+                Continue Exploring Wardrobe
+              </button>
+            </div>
+          ) : items.length === 0 ? (
             <div style={{ textAlign: "center", color: "var(--muted)", padding: "48px 16px" }}>
               Your bag is empty. Try on any outfit to add your verified size!
             </div>
@@ -131,24 +183,39 @@ export default function CartDrawer({ open, items, onRemoveItem, onClose }: CartD
           )}
         </div>
 
-        <div style={{ padding: "14px 22px", borderTop: "1px solid var(--border)" }}>
+        <div className="tf-drawer-footer">
           <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, marginBottom: 10 }}>
             <span>Total</span>
-            <span>
-              {items[0]?.currency === "USD" ? `$${total}` : `₹${total.toLocaleString("en-IN")}`}
-            </span>
+            <span>{totalText}</span>
           </div>
-          <button
-            type="button"
-            className="tf-dark-cta-btn"
-            disabled={items.length === 0}
-            onClick={() => {
-              alert("Order summary verified with Pehnava.");
-              onClose();
-            }}
-          >
-            Checkout With Verified Fit
-          </button>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <HoldToConfirmButton
+              variant="accent"
+              holdMs={950}
+              disabled={items.length === 0}
+              idleLabel="Hold to Confirm Verified Order"
+              holdingLabel="Keep Holding to Place Order…"
+              confirmedLabel="Order Verified!"
+              style={{ width: "100%" }}
+              onConfirm={() => {
+                setOrderConfirmed({ count: items.length, totalText });
+                onClearCart?.();
+              }}
+            />
+            {items.length > 0 && onClearCart && (
+              <HoldToConfirmButton
+                variant="danger"
+                holdMs={800}
+                idleLabel="Hold to Empty Bag"
+                holdingLabel="Clearing Bag…"
+                confirmedLabel="Bag Emptied"
+                style={{ width: "100%" }}
+                onConfirm={() => {
+                  onClearCart();
+                }}
+              />
+            )}
+          </div>
         </div>
       </aside>
     </div>
