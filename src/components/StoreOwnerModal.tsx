@@ -68,7 +68,19 @@ export default function StoreOwnerModal({ open, onClose }: StoreOwnerModalProps)
           <button
             type="button"
             onClick={onClose}
-            style={{ border: "1px solid var(--border)", background: "var(--surface-muted)", color: "var(--ink)", borderRadius: 999, width: 32, height: 32 }}
+            aria-label="Close insights modal"
+            style={{
+              border: "1px solid var(--border)",
+              background: "var(--surface-muted)",
+              color: "var(--ink)",
+              borderRadius: 999,
+              width: 32,
+              height: 32,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+            }}
           >
             <X size={16} />
           </button>
@@ -78,7 +90,7 @@ export default function StoreOwnerModal({ open, onClose }: StoreOwnerModalProps)
 
         {!loading && insights && (
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(165px, 1fr))", gap: 12 }}>
               <div style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 14 }}>
                 <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "var(--ink-soft)", display: "flex", gap: 5 }}>
                   <Clock size={14} /> Avg Try-On Speed
@@ -118,7 +130,7 @@ export default function StoreOwnerModal({ open, onClose }: StoreOwnerModalProps)
             </div>
 
             {insights.soldOutDemand.length > 0 && (
-              <div style={{ border: "1px solid #e2e8f0", borderRadius: 12, padding: 14 }}>
+              <div style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 14 }}>
                 <strong style={{ fontSize: "0.86rem", display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
                   <BarChart3 size={15} /> Restock Priority Queue
                 </strong>
@@ -130,13 +142,13 @@ export default function StoreOwnerModal({ open, onClose }: StoreOwnerModalProps)
                       justifyContent: "space-between",
                       fontSize: "0.8rem",
                       padding: "6px 0",
-                      borderTop: "1px solid #f1f5f9",
+                      borderTop: "1px solid var(--border)",
                     }}
                   >
                     <span>
                       <strong>{row.displayTitle}</strong> — Size {row.size}
                     </span>
-                    <span style={{ color: "#be123c", fontWeight: 700 }}>
+                    <span style={{ color: "var(--rose-ink)", fontWeight: 700 }}>
                       {row.requestCount} shopper{row.requestCount === 1 ? "" : "s"} waiting
                     </span>
                   </div>
@@ -145,7 +157,7 @@ export default function StoreOwnerModal({ open, onClose }: StoreOwnerModalProps)
             )}
 
             {insights.sizeShiftAlerts.length > 0 && (
-              <div style={{ border: "1px solid #e2e8f0", borderRadius: 12, padding: 14 }}>
+              <div style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 14 }}>
                 <strong style={{ fontSize: "0.86rem", display: "block", marginBottom: 8 }}>
                   Size-Chart Feedback Summary
                 </strong>
@@ -155,14 +167,14 @@ export default function StoreOwnerModal({ open, onClose }: StoreOwnerModalProps)
                     style={{
                       fontSize: "0.8rem",
                       padding: "6px 0",
-                      borderTop: "1px solid #f1f5f9",
+                      borderTop: "1px solid var(--border)",
                       display: "flex",
                       justifyContent: "space-between",
                       gap: 8,
                     }}
                   >
                     <span>{item.displayTitle}</span>
-                    <span style={{ color: "#475569" }}>
+                    <span style={{ color: "var(--ink-soft)" }}>
                       {item.alertText ?? `${item.totalChecks} fit check(s) logged`}
                     </span>
                   </div>
@@ -171,7 +183,7 @@ export default function StoreOwnerModal({ open, onClose }: StoreOwnerModalProps)
             )}
 
             {diagnostics && (
-              <div style={{ border: "1px solid #e2e8f0", borderRadius: 12, padding: 14 }}>
+              <div style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 14 }}>
                 <div
                   style={{
                     display: "flex",
@@ -185,7 +197,7 @@ export default function StoreOwnerModal({ open, onClose }: StoreOwnerModalProps)
                   <strong style={{ fontSize: "0.86rem", display: "flex", alignItems: "center", gap: 6 }}>
                     <Activity size={15} /> Live Tools &amp; System Diagnostics
                   </strong>
-                  <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#047857" }}>
+                  <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--emerald-ink)" }}>
                     {diagnostics.summary.active} Active • {diagnostics.summary.fallback} Local Fallback •{" "}
                     {diagnostics.summary.inactive} Offline
                   </span>
@@ -194,10 +206,10 @@ export default function StoreOwnerModal({ open, onClose }: StoreOwnerModalProps)
                   {diagnostics.tools.map((tool) => {
                     const pill =
                       tool.status === "active"
-                        ? { bg: "#dcfce7", color: "#166534", label: "Active" }
+                        ? { bg: "var(--emerald-soft)", color: "var(--emerald-ink)", label: "Active" }
                         : tool.status === "fallback"
-                        ? { bg: "#fef3c7", color: "#92400e", label: "Local Mode" }
-                        : { bg: "#fee2e2", color: "#991b1b", label: "Inactive" };
+                        ? { bg: "var(--amber-soft)", color: "var(--amber-ink)", label: "Local Mode" }
+                        : { bg: "var(--rose-soft)", color: "var(--rose-ink)", label: "Inactive" };
                     return (
                       <div
                         key={tool.id}

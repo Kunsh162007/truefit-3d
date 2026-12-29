@@ -592,7 +592,7 @@ export default function OutfitBuilderModal({
   }
 
   async function handleDownloadOutfitPhoto(url: string) {
-    const filename = `truefit-complete-look-${activeOrder.length}pc.jpg`;
+    const filename = `pehnava-complete-look-${activeOrder.length}pc.jpg`;
     try {
       const res = await fetch(url);
       const blob = await res.blob();

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { ArrowRight, Search, Sparkles, X } from "lucide-react";
 import AuthModal from "@/components/AuthModal";
 import CartDrawer, { CartEntry } from "@/components/CartDrawer";
 import FittingRoomDrawer, { CustomSandboxSpec } from "@/components/FittingRoomDrawer";
@@ -10,6 +10,7 @@ import PehnavaStorefrontExperience, {
   PehnavaCategoryFilter,
 } from "@/components/pehnava/PehnavaStorefrontExperience";
 import { loadSavedFitPass, SavedFitPass } from "@/lib/fitPassStorage";
+import { hybridSearchProducts } from "@/lib/hybridSearch";
 import {
   loadStoredCart,
   loadStoredOutfitSlots,
@@ -73,6 +74,8 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [quickQuery, setQuickQuery] = useState("");
   const [storageReady, setStorageReady] = useState(false);
 
   useEffect(() => {
@@ -245,6 +248,18 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
     selectedProductId !== null ? products.find((p) => p.id === selectedProductId) ?? null : null;
   const drawerProduct = activeProduct ?? products[0] ?? null;
 
+  const quickSearchMatches = useMemo(
+    () => hybridSearchProducts(products, quickQuery).items.slice(0, 6),
+    [products, quickQuery]
+  );
+
+  function openWardrobeWithSearch(queryText: string) {
+    const q = queryText.trim();
+    const url = q ? `/wardrobe?q=${encodeURIComponent(q)}` : "/wardrobe";
+    setSearchOpen(false);
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
   return (
     <main
       style={{
@@ -266,7 +281,7 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
           setAuthModalOpen(true);
         }}
         onOpenCart={() => setCartOpen(true)}
-        onOpenSearch={() => openWardrobeTab("all")}
+        onOpenSearch={() => setSearchOpen(true)}
         onSelectCategory={(filter) => openWardrobeTab(filter)}
         onOpenTryOn={(prod, cIdx = 0) => {
           if (!canStartTryOnForItem(prod.id)) return;
@@ -285,6 +300,12 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
         <FittingRoomDrawer
           open={fittingRoomOpen}
           product={drawerProduct}
+          catalogProducts={products}
+          onSwitchProduct={(prod, cIdx = 0) => {
+            setCustomSandbox(null);
+            setSelectedProductId(prod.id);
+            setSelectedColorIdx(cIdx);
+          }}
           customSandbox={customSandbox}
           initialSize={selectedSize}
           initialColorIdx={selectedColorIdx}
@@ -459,6 +480,160 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
               <strong>Hours:</strong> 10:30 AM – 9:30 PM IST (All days)<br />
               <strong>Support:</strong> support@pehnava-boutique.example
             </p>
+          </div>
+        </div>
+      )}
+
+      {searchOpen && (
+        <div
+          className="tf-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Search Pehnava Boutique"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSearchOpen(false);
+          }}
+        >
+          <div className="tf-modal-card" style={{ maxWidth: 660 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <h2
+                style={{
+                  fontFamily: "var(--font-pehnava-serif), Georgia, serif",
+                  fontSize: "1.5rem",
+                  fontWeight: 700,
+                }}
+              >
+                Search Pehnava Wardrobe
+              </h2>
+              <button
+                type="button"
+                className="tf-action-chip"
+                onClick={() => setSearchOpen(false)}
+                aria-label="Close search"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                openWardrobeWithSearch(quickQuery);
+              }}
+              style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}
+            >
+              <div style={{ position: "relative", flex: 1, minWidth: 200 }}>
+                <Search
+                  size={15}
+                  style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--muted)" }}
+                />
+                <input
+                  type="search"
+                  autoFocus
+                  placeholder="Search coat for men, party dress, selvedge jeans…"
+                  value={quickQuery}
+                  onChange={(e) => setQuickQuery(e.target.value)}
+                  className="tf-search-input"
+                />
+              </div>
+              <button type="submit" className="tf-search-btn">
+                Open in Wardrobe <ArrowRight size={14} />
+              </button>
+            </form>
+
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
+              {["Evening Blazers", "Party Dresses", "Selvedge Jeans", "Organic Tees", "Under ₹4000"].map(
+                (chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    className={`tf-pill-btn ${quickQuery === chip ? "active" : ""}`}
+                    style={{ fontSize: "0.74rem", padding: "4px 10px" }}
+                    onClick={() => setQuickQuery(chip)}
+                  >
+                    {chip}
+                  </button>
+                )
+              )}
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
+                gap: 10,
+              }}
+            >
+              {quickSearchMatches.map((item) => (
+                <div
+                  key={item.id}
+                  style={{
+                    border: "1px solid var(--border)",
+                    background: "var(--surface-elevated)",
+                    borderRadius: 12,
+                    padding: 8,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 6,
+                  }}
+                >
+                  <div
+                    style={{
+                      height: 112,
+                      borderRadius: 8,
+                      background: "#faf4e8",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      overflow: "hidden",
+                    }}
+                  >
+                    <img
+                      src={item.tryOnImageUrl ?? item.imageUrl}
+                      alt={item.displayTitle}
+                      style={{
+                        maxWidth: "90%",
+                        maxHeight: "90%",
+                        objectFit: "contain",
+                        mixBlendMode: "multiply",
+                      }}
+                    />
+                  </div>
+                  <div
+                    style={{
+                      fontSize: "0.76rem",
+                      fontWeight: 700,
+                      color: "var(--ink)",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {item.displayTitle}
+                  </div>
+                  <div style={{ fontSize: "0.74rem", fontWeight: 800, color: "var(--terracotta)" }}>
+                    ₹{item.price.toLocaleString("en-IN")}
+                  </div>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <button
+                      type="button"
+                      className="tf-primary-indigo-btn"
+                      style={{ padding: "6px 8px", fontSize: "0.72rem", borderRadius: 8, flex: 1 }}
+                      onClick={() => {
+                        if (!canStartTryOnForItem(item.id)) return;
+                        setSearchOpen(false);
+                        setCustomSandbox(null);
+                        setSelectedProductId(item.id);
+                        setSelectedColorIdx(0);
+                        setFittingRoomOpen(true);
+                      }}
+                    >
+                      <Sparkles size={12} /> Try On
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}

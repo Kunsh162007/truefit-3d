@@ -72,6 +72,8 @@ export interface CustomSandboxSpec {
 export interface FittingRoomDrawerProps {
   open: boolean;
   product: ProductItem;
+  catalogProducts?: ProductItem[];
+  onSwitchProduct?: (product: ProductItem, colorIdx?: number) => void;
   customSandbox?: CustomSandboxSpec | null;
   initialSize: SizeCode;
   initialColorIdx?: number;
@@ -113,19 +115,21 @@ function cmToFeetInches(cm: number): string {
 function badgeColors(badge: FitBadge): { bg: string; color: string; dot: string } {
   switch (badge) {
     case "too_tight":
-      return { bg: "#fee2e2", color: "#b91c1c", dot: "#ef4444" };
+      return { bg: "var(--rose-soft)", color: "var(--rose-ink)", dot: "#dc2626" };
     case "fitted_snug":
-      return { bg: "#fef3c7", color: "#92400e", dot: "#f59e0b" };
+      return { bg: "var(--amber-soft)", color: "var(--amber-ink)", dot: "#d97706" };
     case "just_right":
-      return { bg: "#dcfce7", color: "#15803d", dot: "#10b981" };
+      return { bg: "var(--emerald-soft)", color: "var(--emerald-ink)", dot: "#10b981" };
     case "relaxed_loose":
-      return { bg: "#e0e7ff", color: "#3730a3", dot: "#4f46e5" };
+      return { bg: "var(--brass-soft)", color: "var(--amber-ink)", dot: "#c79547" };
   }
 }
 
 export default function FittingRoomDrawer({
   open,
   product,
+  catalogProducts,
+  onSwitchProduct,
   customSandbox,
   initialSize,
   initialColorIdx = 0,
@@ -989,7 +993,7 @@ export default function FittingRoomDrawer({
 
   async function handleDownloadTryOnPhoto() {
     if (!displayImageUrl) return;
-    const filename = `truefit-${product.id}-size-${selectedSize.toLowerCase()}.jpg`;
+    const filename = `pehnava-${product.id}-size-${selectedSize.toLowerCase()}.jpg`;
     try {
       const res = await fetch(displayImageUrl);
       const blob = await res.blob();
@@ -1053,24 +1057,133 @@ export default function FittingRoomDrawer({
         })
       : null;
 
+  const activeGarmentThumb =
+    customSandbox?.previewDataUrl ??
+    activeSwatchForCache?.tryOnImageUrl ??
+    product.tryOnImageUrl ??
+    activeSwatchForCache?.imageUrl ??
+    product.imageUrl;
+
+  const quickSwitchItems =
+    catalogProducts && catalogProducts.length > 1 && onSwitchProduct && !customSandbox
+      ? [
+          ...catalogProducts.filter((p) => p.id !== product.id && p.category === product.category),
+          ...catalogProducts.filter((p) => p.id !== product.id && p.category !== product.category),
+        ].slice(0, 12)
+      : [];
+
+  function renderHangerSwitchCarousel() {
+    if (quickSwitchItems.length === 0 || !onSwitchProduct) return null;
+    return (
+      <div
+        style={{
+          background: "var(--surface-elevated)",
+          border: "1px solid var(--border)",
+          borderRadius: 12,
+          padding: "10px 12px",
+          display: "flex",
+          flexDirection: "column",
+          gap: 8,
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+          <strong style={{ fontSize: "0.76rem", color: "var(--ink)" }}>
+            Switch Garment on Hanger (Keeps Your Photo Ready)
+          </strong>
+          <span style={{ fontSize: "0.68rem", color: "var(--muted)", fontWeight: 600 }}>
+            0 credits to preview
+          </span>
+        </div>
+        <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4 }}>
+          {quickSwitchItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSwitchProduct(item, 0)}
+              style={{
+                flexShrink: 0,
+                width: 82,
+                border: "1px solid var(--border)",
+                background: "var(--surface)",
+                borderRadius: 10,
+                padding: 5,
+                textAlign: "left",
+                display: "flex",
+                flexDirection: "column",
+                gap: 4,
+              }}
+            >
+              <div
+                style={{
+                  width: "100%",
+                  height: 76,
+                  borderRadius: 7,
+                  background: "#faf4e8",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  overflow: "hidden",
+                }}
+              >
+                <img
+                  src={item.tryOnImageUrl ?? item.imageUrl}
+                  alt={item.displayTitle}
+                  loading="lazy"
+                  style={{
+                    width: "92%",
+                    height: "92%",
+                    objectFit: "contain",
+                    mixBlendMode: "multiply",
+                  }}
+                />
+              </div>
+              <div
+                style={{
+                  fontSize: "0.64rem",
+                  fontWeight: 700,
+                  color: "var(--ink)",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {item.displayTitle}
+              </div>
+              <div style={{ fontSize: "0.64rem", fontWeight: 800, color: "var(--terracotta)" }}>
+                ₹{item.price.toLocaleString("en-IN")}
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className="tf-drawer-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Virtual Fitting Room"
+      aria-label="Pehnava Virtual Fitting Room"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <aside className="tf-drawer-panel">
-        {/* Option 2 Header */}
+        {/* Pehnava Boutique Drawer Header */}
         <div className="tf-drawer-header">
           <div>
-            <h2 className="font-display" style={{ fontSize: "1.18rem", fontWeight: 800 }}>
-              Virtual Fitting Room
+            <h2
+              style={{
+                fontFamily: "var(--font-pehnava-serif), Georgia, serif",
+                fontSize: "1.3rem",
+                fontWeight: 700,
+                color: "var(--ink)",
+              }}
+            >
+              Pehnava Fitting Room
             </h2>
-            <div style={{ fontSize: "0.75rem", color: "#64748b" }}>
+            <div style={{ fontSize: "0.75rem", color: "var(--muted)" }}>
               {customSandbox ? customSandbox.title : product.displayTitle}
             </div>
           </div>
@@ -1079,23 +1192,129 @@ export default function FittingRoomDrawer({
             onClick={onClose}
             aria-label="Close Virtual Fitting Room"
             style={{
-              border: "none",
-              background: "#f1f5f9",
+              border: "1px solid var(--border)",
+              background: "var(--surface-muted)",
               width: 34,
               height: 34,
               borderRadius: 999,
               display: "inline-flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "#334155",
+              color: "var(--ink)",
             }}
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* Guided 3-Step Segmented Pill Bar (Option 2) */}
+        {/* Active Hanger Garment Summary Bar (FabricVTON Demo Context Anchor) */}
         <div className="tf-drawer-steps-wrap">
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              background: "var(--surface-elevated)",
+              border: "1px solid var(--border)",
+              borderRadius: 12,
+              padding: "7px 10px",
+              marginBottom: 8,
+            }}
+          >
+            <div
+              style={{
+                width: 42,
+                height: 48,
+                borderRadius: 8,
+                background: "#faf4e8",
+                border: "1px solid var(--border)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+                overflow: "hidden",
+              }}
+            >
+              <img
+                src={activeGarmentThumb}
+                alt={customSandbox ? customSandbox.title : product.displayTitle}
+                style={{ width: "90%", height: "90%", objectFit: "contain", mixBlendMode: "multiply" }}
+              />
+            </div>
+
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div
+                style={{
+                  fontSize: "0.79rem",
+                  fontWeight: 700,
+                  color: "var(--ink)",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {customSandbox ? customSandbox.title : product.displayTitle}
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
+                <span style={{ fontSize: "0.74rem", fontWeight: 800, color: "var(--terracotta)" }}>
+                  {customSandbox
+                    ? "Custom Garment"
+                    : product.currency === "USD"
+                    ? `$${product.price}`
+                    : `₹${product.price.toLocaleString("en-IN")}`}
+                </span>
+                {previewFitReport && (
+                  <span
+                    style={{
+                      background: "var(--emerald-soft)",
+                      border: "1px solid var(--emerald-border)",
+                      color: "var(--emerald-ink)",
+                      fontSize: "0.66rem",
+                      fontWeight: 800,
+                      padding: "1px 7px",
+                      borderRadius: 999,
+                    }}
+                  >
+                    ★ Best Size {previewFitReport.recommendedSize}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {!customSandbox && product.colors.length > 1 && (
+              <div style={{ display: "flex", gap: 5, flexShrink: 0 }}>
+                {product.colors.map((c, idx) => (
+                  <button
+                    key={c.name}
+                    type="button"
+                    title={c.name}
+                    aria-label={`Select ${c.name}`}
+                    onClick={() => {
+                      if (step === 2 && displayImageUrl) {
+                        void handleColorSwatchClick(idx);
+                      } else {
+                        setActiveColorIdx(idx);
+                      }
+                    }}
+                    style={{
+                      width: 17,
+                      height: 17,
+                      borderRadius: 999,
+                      background: c.hex,
+                      border:
+                        activeColorIdx === idx
+                          ? "2px solid var(--ink)"
+                          : "1px solid var(--border-strong)",
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Guided 3-Step Segmented Pill Bar */}
+        <div className="tf-drawer-steps-wrap" style={{ paddingTop: 0 }}>
           <div className="tf-step-tabs">
             <button
               type="button"
@@ -1109,8 +1328,8 @@ export default function FittingRoomDrawer({
                     width: 16,
                     height: 16,
                     borderRadius: 999,
-                    background: "#10b981",
-                    color: "#fff",
+                    background: "var(--emerald-ink)",
+                    color: "var(--surface)",
                     display: "inline-flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -1155,24 +1374,24 @@ export default function FittingRoomDrawer({
                   display: "flex",
                   alignItems: "flex-start",
                   gap: 10,
-                  background: "#f8fafc",
-                  border: consent ? "1.5px solid #10b981" : "1.5px solid #fda4af",
+                  background: "var(--surface-elevated)",
+                  border: consent ? "1.5px solid var(--emerald-border)" : "1.5px solid var(--rose-border)",
                   borderRadius: 12,
                   padding: "10px 12px",
                   cursor: "pointer",
                   fontSize: "0.82rem",
-                  color: "#0f172a",
+                  color: "var(--ink)",
                 }}
               >
                 <input
                   type="checkbox"
                   checked={consent}
                   onChange={(e) => setConsent(e.target.checked)}
-                  style={{ marginTop: 3, width: 16, height: 16 }}
+                  style={{ marginTop: 3, width: 16, height: 16, accentColor: "#b85a3a" }}
                 />
                 <span>
                   <strong>I confirm I am 18+</strong> and agree to virtual try-on processing.
-                  <span style={{ display: "block", fontSize: "0.73rem", color: "#64748b" }}>
+                  <span style={{ display: "block", fontSize: "0.73rem", color: "var(--muted)" }}>
                     Never upload photos of minors. Photos auto-delete after 24 hours.
                   </span>
                 </span>
@@ -1181,8 +1400,8 @@ export default function FittingRoomDrawer({
               {/* Height Slider + Fit Preference (Zero personal weight/build questions!) */}
               <div
                 style={{
-                  background: "#ffffff",
-                  border: "1px solid #e2e8f0",
+                  background: "var(--surface-elevated)",
+                  border: "1px solid var(--border)",
                   borderRadius: 14,
                   padding: 14,
                   display: "flex",
@@ -1200,7 +1419,7 @@ export default function FittingRoomDrawer({
                     }}
                   >
                     <strong>Your Height</strong>
-                    <span style={{ color: "#4338ca", fontWeight: 800 }}>
+                    <span style={{ color: "var(--terracotta)", fontWeight: 800 }}>
                       {cmToFeetInches(heightCm)} ({heightCm} cm)
                     </span>
                   </div>
@@ -1210,7 +1429,7 @@ export default function FittingRoomDrawer({
                     max={205}
                     value={heightCm}
                     onChange={(e) => handleHeightChange(Number(e.target.value))}
-                    style={{ width: "100%", accentColor: "#4338ca" }}
+                    style={{ width: "100%", accentColor: "#b85a3a" }}
                   />
                 </div>
 
@@ -1229,10 +1448,10 @@ export default function FittingRoomDrawer({
                           borderRadius: 10,
                           border:
                             fitPreference === pref
-                              ? "1.5px solid #4338ca"
-                              : "1.5px solid #cbd5e1",
-                          background: fitPreference === pref ? "#eef2ff" : "#ffffff",
-                          color: fitPreference === pref ? "#4338ca" : "#334155",
+                              ? "1.5px solid var(--terracotta)"
+                              : "1.5px solid var(--border-strong)",
+                          background: fitPreference === pref ? "var(--terracotta-soft)" : "var(--surface)",
+                          color: fitPreference === pref ? "var(--terracotta)" : "var(--ink-soft)",
                           fontSize: "0.8rem",
                           fontWeight: 700,
                           textTransform: "capitalize",
@@ -1252,20 +1471,20 @@ export default function FittingRoomDrawer({
               {/* Upload / Camera Auto-Snap / QR Phone Bridge */}
               <div
                 style={{
-                  border: "2px dashed #cbd5e1",
+                  border: "2px dashed var(--border-strong)",
                   borderRadius: 14,
                   padding: 16,
-                  background: "#f8fafc",
+                  background: "var(--surface-elevated)",
                   textAlign: "center",
                   display: "flex",
                   flexDirection: "column",
                   gap: 10,
                 }}
               >
-                <div style={{ fontWeight: 700, fontSize: "0.9rem", color: "#0f172a" }}>
+                <div style={{ fontWeight: 700, fontSize: "0.9rem", color: "var(--ink)" }}>
                   Upload 1 Standing Front Photo (Head-to-Hips or Full Body)
                 </div>
-                <p style={{ fontSize: "0.76rem", color: "#64748b", lineHeight: 1.4 }}>
+                <p style={{ fontSize: "0.76rem", color: "var(--muted)", lineHeight: 1.4 }}>
                   We crop, clean the background, and enhance lighting right in your browser first — nothing is sent to Clothsy AI until you preview the processed photo and click Send.
                 </p>
 
@@ -1277,7 +1496,7 @@ export default function FittingRoomDrawer({
                     gap: 6,
                     fontSize: "0.76rem",
                     fontWeight: 600,
-                    color: "#334155",
+                    color: "var(--ink-soft)",
                     cursor: "pointer",
                   }}
                 >
@@ -1291,6 +1510,7 @@ export default function FittingRoomDrawer({
                         void handleStandingFilePicked(rawSourceFile, next);
                       }
                     }}
+                    style={{ accentColor: "#b85a3a" }}
                   />
                   Remove background (clean studio backdrop) &amp; enhance lighting
                 </label>
@@ -1349,8 +1569,8 @@ export default function FittingRoomDrawer({
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "center",
-                          background: "rgba(15,23,42,0.35)",
-                          color: "#fff",
+                          background: "rgba(24,14,9,0.42)",
+                          color: "#fff7ea",
                           fontSize: "3.2rem",
                           fontWeight: 800,
                         }}
@@ -1365,8 +1585,8 @@ export default function FittingRoomDrawer({
                 {qrSession && (
                   <div
                     style={{
-                      background: "#ffffff",
-                      border: "1px solid #cbd5e1",
+                      background: "var(--surface)",
+                      border: "1px solid var(--border-strong)",
                       borderRadius: 12,
                       padding: 12,
                       display: "flex",
@@ -1378,9 +1598,9 @@ export default function FittingRoomDrawer({
                     }}
                   >
                     <QRCodeSVG value={qrSession.mobileUrl} size={86} />
-                    <div style={{ fontSize: "0.78rem", color: "#334155" }}>
+                    <div style={{ fontSize: "0.78rem", color: "var(--ink-soft)" }}>
                       <strong>Scan with your phone camera</strong>
-                      <p style={{ marginTop: 4, color: "#64748b" }}>
+                      <p style={{ marginTop: 4, color: "var(--muted)" }}>
                         Take or upload your standing photo on your phone — it appears here automatically!
                       </p>
                     </div>
@@ -1393,11 +1613,11 @@ export default function FittingRoomDrawer({
                 <div
                   role="alert"
                   style={{
-                    background: "#fff1f2",
-                    border: "1.5px solid #fda4af",
+                    background: "var(--rose-soft)",
+                    border: "1.5px solid var(--rose-border)",
                     borderRadius: 12,
                     padding: "11px 13px",
-                    color: "#9f1239",
+                    color: "var(--rose-ink)",
                     fontSize: "0.82rem",
                     display: "flex",
                     alignItems: "flex-start",
@@ -1411,16 +1631,16 @@ export default function FittingRoomDrawer({
                 </div>
               )}
 
-              {/* Preprocessed Photo Review Card + Explicit Send-to-Clothsy Button */}
+              {/* Preprocessed Photo Review Card + Side-by-Side Pairing Bridge */}
               {validation?.allowed && previewDataUrl && (
                 <div
                   style={{
-                    background: "#ecfdf5",
-                    border: "1.5px solid #6ee7b7",
+                    background: "var(--emerald-soft)",
+                    border: "1.5px solid var(--emerald-border)",
                     borderRadius: 14,
                     padding: "12px 14px",
                     fontSize: "0.78rem",
-                    color: "#065f46",
+                    color: "var(--emerald-ink)",
                     display: "flex",
                     flexDirection: "column",
                     gap: 10,
@@ -1429,7 +1649,7 @@ export default function FittingRoomDrawer({
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
                     <strong style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.84rem" }}>
                       <CheckCircle2 size={16} />
-                      Preprocessed Photo Ready for Review
+                      Ready to Fit: Your Photo + Selected Garment
                     </strong>
                     <span style={{ fontSize: "0.74rem", fontWeight: 700 }}>
                       Height: {cmToFeetInches(heightCm)} ({heightCm} cm)
@@ -1438,33 +1658,99 @@ export default function FittingRoomDrawer({
 
                   <div
                     style={{
-                      background: "#ffffff",
-                      border: "1px solid #d1fae5",
+                      background: "var(--surface)",
+                      border: "1px solid var(--emerald-border)",
                       borderRadius: 10,
                       padding: 10,
                       display: "flex",
                       flexDirection: "column",
                       alignItems: "center",
-                      gap: 8,
+                      gap: 10,
                     }}
                   >
-                    <img
-                      src={previewDataUrl}
-                      alt="Preprocessed standing photo ready to send"
+                    <div
                       style={{
-                        maxHeight: 280,
-                        maxWidth: "100%",
-                        objectFit: "contain",
-                        borderRadius: 8,
-                        display: "block",
+                        display: "grid",
+                        gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)",
+                        gap: 8,
+                        alignItems: "center",
+                        width: "100%",
                       }}
-                    />
+                    >
+                      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                        <img
+                          src={previewDataUrl}
+                          alt="Preprocessed standing photo ready to send"
+                          style={{
+                            maxHeight: 230,
+                            maxWidth: "100%",
+                            objectFit: "contain",
+                            borderRadius: 8,
+                            display: "block",
+                          }}
+                        />
+                        <span style={{ fontSize: "0.66rem", fontWeight: 700, color: "var(--muted)" }}>
+                          Your Photo
+                        </span>
+                      </div>
+
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: 24,
+                          height: 24,
+                          borderRadius: 999,
+                          background: "var(--terracotta-soft)",
+                          border: "1px solid var(--terracotta-border)",
+                          color: "var(--terracotta)",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontWeight: 800,
+                          fontSize: "0.85rem",
+                        }}
+                      >
+                        +
+                      </span>
+
+                      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                        <div
+                          style={{
+                            width: "100%",
+                            height: 230,
+                            maxHeight: 230,
+                            borderRadius: 8,
+                            background: "#faf4e8",
+                            border: "1px solid var(--border)",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            padding: 6,
+                          }}
+                        >
+                          <img
+                            src={activeGarmentThumb}
+                            alt={customSandbox ? customSandbox.title : product.displayTitle}
+                            style={{
+                              maxHeight: "100%",
+                              maxWidth: "100%",
+                              objectFit: "contain",
+                              mixBlendMode: "multiply",
+                            }}
+                          />
+                        </div>
+                        <span style={{ fontSize: "0.66rem", fontWeight: 700, color: "var(--muted)" }}>
+                          Hanger Garment
+                        </span>
+                      </div>
+                    </div>
+
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
                       <span
                         style={{
-                          background: "#ecfdf5",
-                          border: "1px solid #a7f3d0",
-                          color: "#047857",
+                          background: "var(--emerald-soft)",
+                          border: "1px solid var(--emerald-border)",
+                          color: "var(--emerald-ink)",
                           padding: "2px 8px",
                           borderRadius: 999,
                           fontSize: "0.7rem",
@@ -1476,9 +1762,9 @@ export default function FittingRoomDrawer({
                       {preprocessingSummary?.backgroundRemoved && (
                         <span
                           style={{
-                            background: "#ecfdf5",
-                            border: "1px solid #a7f3d0",
-                            color: "#047857",
+                            background: "var(--emerald-soft)",
+                            border: "1px solid var(--emerald-border)",
+                            color: "var(--emerald-ink)",
                             padding: "2px 8px",
                             borderRadius: 999,
                             fontSize: "0.7rem",
@@ -1490,9 +1776,9 @@ export default function FittingRoomDrawer({
                       )}
                       <span
                         style={{
-                          background: "#ecfdf5",
-                          border: "1px solid #a7f3d0",
-                          color: "#047857",
+                          background: "var(--emerald-soft)",
+                          border: "1px solid var(--emerald-border)",
+                          color: "var(--emerald-ink)",
                           padding: "2px 8px",
                           borderRadius: 999,
                           fontSize: "0.7rem",
@@ -1507,12 +1793,12 @@ export default function FittingRoomDrawer({
                   {previewFitReport && (
                     <div
                       style={{
-                        background: "#ffffff",
-                        border: "1px solid #d1fae5",
+                        background: "var(--surface)",
+                        border: "1px solid var(--emerald-border)",
                         borderRadius: 10,
                         padding: "8px 10px",
                         fontSize: "0.76rem",
-                        color: "#0f172a",
+                        color: "var(--ink)",
                         display: "flex",
                         justifyContent: "space-between",
                         alignItems: "center",
@@ -1525,7 +1811,7 @@ export default function FittingRoomDrawer({
                         {previewFitReport.evaluations[previewFitReport.recommendedSize].badgeLabel} •{" "}
                         {previewFitReport.evaluations[previewFitReport.recommendedSize].fitScore}%)
                       </span>
-                      <span style={{ color: "#047857", fontWeight: 700, textTransform: "capitalize" }}>
+                      <span style={{ color: "var(--emerald-ink)", fontWeight: 700, textTransform: "capitalize" }}>
                         {fitPreference} fit
                       </span>
                     </div>
@@ -1553,18 +1839,20 @@ export default function FittingRoomDrawer({
                       ? "Sending to Clothsy AI…"
                       : "Send to Clothsy AI & Start Try-On"}
                   </button>
-                  <div style={{ fontSize: "0.71rem", color: "#047857", textAlign: "center" }}>
+                  <div style={{ fontSize: "0.71rem", color: "var(--emerald-ink)", textAlign: "center" }}>
                     Nothing is sent to Clothsy AI until you click the button above.
                   </div>
                 </div>
               )}
 
+              {photoReady && renderHangerSwitchCarousel()}
+
               {/* Recent Generated Try-On Photos Strip (remembers earlier generated looks across reloads) */}
               {savedLooks.length > 0 && (
                 <div
                   style={{
-                    background: "#ffffff",
-                    border: "1px solid #e2e8f0",
+                    background: "var(--surface-elevated)",
+                    border: "1px solid var(--border)",
                     borderRadius: 12,
                     padding: "10px 12px",
                     display: "flex",
@@ -1572,7 +1860,7 @@ export default function FittingRoomDrawer({
                     gap: 8,
                   }}
                 >
-                  <strong style={{ fontSize: "0.78rem", color: "#0f172a" }}>
+                  <strong style={{ fontSize: "0.78rem", color: "var(--ink)" }}>
                     Previously Generated Photos ({savedLooks.length})
                   </strong>
                   <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4 }}>
@@ -1587,10 +1875,10 @@ export default function FittingRoomDrawer({
                           width: 78,
                           border:
                             displayImageUrl === entry.displayUrl
-                              ? "2px solid #0f172a"
-                              : "1px solid #cbd5e1",
+                              ? "2px solid var(--ink)"
+                              : "1px solid var(--border-strong)",
                           borderRadius: 10,
-                          background: "#f8fafc",
+                          background: "var(--surface)",
                           padding: 4,
                           textAlign: "left",
                         }}
@@ -1610,7 +1898,7 @@ export default function FittingRoomDrawer({
                           style={{
                             fontSize: "0.64rem",
                             fontWeight: 700,
-                            color: "#334155",
+                            color: "var(--ink-soft)",
                             marginTop: 4,
                             overflow: "hidden",
                             textOverflow: "ellipsis",
@@ -1634,8 +1922,8 @@ export default function FittingRoomDrawer({
               {tryOnJob?.status === "blocked_out_of_stock" && fitReport && (
                 <div
                   style={{
-                    background: "#fff1f2",
-                    border: "1.5px solid #fda4af",
+                    background: "var(--rose-soft)",
+                    border: "1.5px solid var(--rose-border)",
                     borderRadius: 14,
                     padding: 14,
                     display: "flex",
@@ -1643,11 +1931,11 @@ export default function FittingRoomDrawer({
                     gap: 10,
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#be123c", fontWeight: 800 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--rose-ink)", fontWeight: 800 }}>
                     <AlertTriangle size={18} />
                     Out-of-Stock Pre-Check — 0 Clothsy Credits Spent!
                   </div>
-                  <p style={{ fontSize: "0.84rem", color: "#881337" }}>
+                  <p style={{ fontSize: "0.84rem", color: "var(--ink-soft)" }}>
                     {fitReport.stockPreCheck.headline}
                   </p>
                   {fitReport.stockPreCheck.closestInStockSize && (
@@ -1672,7 +1960,7 @@ export default function FittingRoomDrawer({
                       onChange={(e) => setNotifyContact(e.target.value)}
                       style={{
                         flex: 1,
-                        border: "1px solid #fecdd3",
+                        border: "1px solid var(--rose-border)",
                         borderRadius: 8,
                         padding: "7px 10px",
                         fontSize: "0.8rem",
@@ -1683,8 +1971,8 @@ export default function FittingRoomDrawer({
                       onClick={() => void handleRestockAlert()}
                       style={{
                         border: "none",
-                        background: "#0f172a",
-                        color: "#fff",
+                        background: "var(--accent)",
+                        color: "var(--accent-contrast)",
                         borderRadius: 8,
                         padding: "7px 12px",
                         fontSize: "0.78rem",
@@ -1698,7 +1986,7 @@ export default function FittingRoomDrawer({
                     </button>
                   </div>
                   {notifySentMsg && (
-                    <div style={{ fontSize: "0.76rem", color: "#0f766e", fontWeight: 700 }}>
+                    <div style={{ fontSize: "0.76rem", color: "var(--emerald-ink)", fontWeight: 700 }}>
                       ✓ {notifySentMsg}
                     </div>
                   )}
@@ -1710,13 +1998,13 @@ export default function FittingRoomDrawer({
                         onSelectProductFromOos(fitReport.stockPreCheck.similarInStockProductIds[0])
                       }
                       style={{
-                        border: "1px solid #cbd5e1",
-                        background: "#fff",
+                        border: "1px solid var(--border-strong)",
+                        background: "var(--surface)",
                         borderRadius: 8,
                         padding: "7px 10px",
                         fontSize: "0.78rem",
                         fontWeight: 700,
-                        color: "#0f172a",
+                        color: "var(--ink)",
                       }}
                     >
                       Browse Similar In-Stock Item in Size {fitReport.recommendedSize}
@@ -1765,7 +2053,7 @@ export default function FittingRoomDrawer({
                           maxWidth: 380,
                         }}
                       >
-                        <strong style={{ color: "#be123c", fontSize: "0.92rem", lineHeight: 1.4 }}>
+                        <strong style={{ color: "var(--rose-ink)", fontSize: "0.92rem", lineHeight: 1.4 }}>
                           {tryOnError}
                         </strong>
                         <span style={{ fontSize: "0.78rem", color: "var(--muted)", lineHeight: 1.4 }}>
@@ -1853,13 +2141,13 @@ export default function FittingRoomDrawer({
                     alignItems: "center",
                     justifyContent: "space-between",
                     fontSize: "0.78rem",
-                    background: "#f8fafc",
-                    border: "1px solid #e2e8f0",
+                    background: "var(--surface-elevated)",
+                    border: "1px solid var(--border)",
                     borderRadius: 10,
                     padding: "7px 10px",
                   }}
                 >
-                  <span style={{ fontWeight: 700, color: "#334155" }}>
+                  <span style={{ fontWeight: 700, color: "var(--ink-soft)" }}>
                     Option: {product.colors[activeColorIdx]?.name}
                   </span>
                   <div style={{ display: "flex", gap: 7 }}>
@@ -1875,7 +2163,7 @@ export default function FittingRoomDrawer({
                           borderRadius: 999,
                           background: c.hex,
                           border:
-                            activeColorIdx === idx ? "2px solid #0f172a" : "1px solid #cbd5e1",
+                            activeColorIdx === idx ? "2px solid var(--ink)" : "1px solid var(--border-strong)",
                         }}
                       />
                     ))}
@@ -1883,7 +2171,7 @@ export default function FittingRoomDrawer({
                 </div>
               )}
 
-              {/* Option 2 Controls Row: S / M / L / XL Circles on Left + Spin in 360° 3D on Right */}
+              {/* Controls Row: S / M / L / XL Circles on Left + Spin in 360° 3D on Right */}
               <div
                 style={{
                   display: "flex",
@@ -1958,12 +2246,12 @@ export default function FittingRoomDrawer({
               {fitReport && activeEval && (
                 <div
                   style={{
-                    background: "#f8fafc",
-                    border: "1px solid #e2e8f0",
+                    background: "var(--surface-elevated)",
+                    border: "1px solid var(--border)",
                     borderRadius: 12,
                     padding: "10px 12px",
                     fontSize: "0.78rem",
-                    color: "#334155",
+                    color: "var(--ink-soft)",
                     lineHeight: 1.42,
                     display: "flex",
                     flexDirection: "column",
@@ -1971,11 +2259,11 @@ export default function FittingRoomDrawer({
                   }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
-                    <strong style={{ color: "#0f172a" }}>
+                    <strong style={{ color: "var(--ink)" }}>
                       ★ Best Match: Size {fitReport.recommendedSize} ({activeEval.badgeLabel} •{" "}
                       {activeEval.fitScore}% Fit)
                     </strong>
-                    <span style={{ fontSize: "0.7rem", color: "#4338ca", fontWeight: 700 }}>
+                    <span style={{ fontSize: "0.7rem", color: "var(--terracotta)", fontWeight: 700 }}>
                       {cmToFeetInches(heightCm)} ({heightCm} cm) •{" "}
                       {fitReport.sizingSource === "store_catalog"
                         ? "Brand Size Guide"
@@ -2020,16 +2308,18 @@ export default function FittingRoomDrawer({
                   </div>
 
                   <div>{fitReport.modelVsYouText}</div>
-                  <div style={{ color: "#0f766e", fontWeight: 600 }}>{fitReport.adjustmentNote}</div>
+                  <div style={{ color: "var(--emerald-ink)", fontWeight: 600 }}>{fitReport.adjustmentNote}</div>
                 </div>
               )}
+
+              {renderHangerSwitchCarousel()}
 
               {/* Recent Generated Photos Strip in Step 2 so user can switch back to earlier looks & download */}
               {savedLooks.length > 1 && (
                 <div
                   style={{
-                    background: "#ffffff",
-                    border: "1px solid #e2e8f0",
+                    background: "var(--surface-elevated)",
+                    border: "1px solid var(--border)",
                     borderRadius: 12,
                     padding: "10px 12px",
                     display: "flex",
@@ -2037,7 +2327,7 @@ export default function FittingRoomDrawer({
                     gap: 8,
                   }}
                 >
-                  <strong style={{ fontSize: "0.76rem", color: "#0f172a" }}>
+                  <strong style={{ fontSize: "0.76rem", color: "var(--ink)" }}>
                     Recent Generated Photos ({savedLooks.length})
                   </strong>
                   <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 2 }}>
@@ -2052,10 +2342,10 @@ export default function FittingRoomDrawer({
                           width: 70,
                           border:
                             displayImageUrl === entry.displayUrl
-                              ? "2px solid #0f172a"
-                              : "1px solid #cbd5e1",
+                              ? "2px solid var(--ink)"
+                              : "1px solid var(--border-strong)",
                           borderRadius: 8,
-                          background: "#f8fafc",
+                          background: "var(--surface)",
                           padding: 3,
                           textAlign: "left",
                         }}
@@ -2075,7 +2365,7 @@ export default function FittingRoomDrawer({
                           style={{
                             fontSize: "0.62rem",
                             fontWeight: 700,
-                            color: "#334155",
+                            color: "var(--ink-soft)",
                             marginTop: 3,
                             overflow: "hidden",
                             textOverflow: "ellipsis",

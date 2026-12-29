@@ -61,8 +61,8 @@ export default function ThreeDTurntable({
           alignItems: "center",
           gap: 8,
           flexWrap: "wrap",
-          background: "#f8fafc",
-          border: "1px solid #e2e8f0",
+          background: "var(--surface-elevated)",
+          border: "1px solid var(--border)",
           borderRadius: 12,
           padding: "8px 10px",
         }}
@@ -77,8 +77,8 @@ export default function ThreeDTurntable({
               padding: "6px 10px",
               fontSize: "0.76rem",
               fontWeight: 700,
-              background: mode === "fast" ? "#111827" : "transparent",
-              color: mode === "fast" ? "#fff" : "#475569",
+              background: mode === "fast" ? "var(--accent)" : "transparent",
+              color: mode === "fast" ? "var(--accent-contrast)" : "var(--ink-soft)",
               display: "inline-flex",
               alignItems: "center",
               gap: 4,
@@ -96,8 +96,8 @@ export default function ThreeDTurntable({
               padding: "6px 10px",
               fontSize: "0.76rem",
               fontWeight: 700,
-              background: mode === "hd" ? "#6d28d9" : "transparent",
-              color: mode === "hd" ? "#fff" : "#475569",
+              background: mode === "hd" ? "var(--terracotta)" : "transparent",
+              color: mode === "hd" ? "#fff7ea" : "var(--ink-soft)",
               display: "inline-flex",
               alignItems: "center",
               gap: 4,
@@ -112,9 +112,9 @@ export default function ThreeDTurntable({
             type="button"
             onClick={() => setAutoRotate((v) => !v)}
             style={{
-              border: "1px solid #cbd5e1",
-              background: "#fff",
-              color: "#0f172a",
+              border: "1px solid var(--border)",
+              background: "var(--surface)",
+              color: "var(--ink)",
               borderRadius: 8,
               padding: "5px 9px",
               fontSize: "0.74rem",
@@ -132,9 +132,9 @@ export default function ThreeDTurntable({
             onClick={() => onGenerate(mode)}
             disabled={loading}
             style={{
-              border: "1px solid #cbd5e1",
-              background: "#fff",
-              color: "#0f172a",
+              border: "1px solid var(--border)",
+              background: "var(--surface)",
+              color: "var(--ink)",
               borderRadius: 8,
               padding: "5px 10px",
               fontSize: "0.74rem",
@@ -150,10 +150,10 @@ export default function ThreeDTurntable({
         </div>
       </div>
 
-      {/* Dark-Studio 3D Stage */}
+      {/* Warm Atelier Dark-Walnut 3D Stage */}
       <div
         style={{
-          background: "radial-gradient(circle at 50% 35%, #1e293b 0%, #090d16 100%)",
+          background: "radial-gradient(circle at 50% 35%, #3a2417 0%, #140c08 100%)",
           borderRadius: 16,
           minHeight: 330,
           position: "relative",
@@ -162,7 +162,7 @@ export default function ThreeDTurntable({
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
-          border: "1px solid #1e293b",
+          border: "1px solid rgba(214, 174, 104, 0.35)",
         }}
       >
         <div
@@ -171,8 +171,8 @@ export default function ThreeDTurntable({
             top: 12,
             left: 12,
             zIndex: 4,
-            background: "rgba(255,255,255,0.12)",
-            color: "#e2e8f0",
+            background: "rgba(255, 245, 224, 0.14)",
+            color: "#fae8ca",
             fontSize: "0.72rem",
             fontWeight: 700,
             padding: "4px 10px",
@@ -187,8 +187,8 @@ export default function ThreeDTurntable({
             top: 12,
             right: 12,
             zIndex: 4,
-            background: "rgba(16,185,129,0.2)",
-            color: "#5eead4",
+            background: "rgba(214, 174, 104, 0.22)",
+            color: "#fae8ca",
             fontSize: "0.72rem",
             fontWeight: 700,
             padding: "4px 10px",
@@ -199,11 +199,11 @@ export default function ThreeDTurntable({
         </div>
 
         {loading && (
-          <div style={{ textAlign: "center", color: "#e2e8f0", padding: 24 }}>
+          <div style={{ textAlign: "center", color: "#fae8ca", padding: 24 }}>
             <div style={{ fontSize: "0.95rem", fontWeight: 700, marginBottom: 6 }}>
               Turning your try-on into a 360° 3D model…
             </div>
-            <div style={{ fontSize: "0.78rem", color: "#94a3b8" }}>
+            <div style={{ fontSize: "0.78rem", color: "#d6be9b" }}>
               Erasing room background → centering frame → building compressed .glb mesh
             </div>
           </div>
@@ -235,7 +235,7 @@ export default function ThreeDTurntable({
                 width: "62%",
                 height: 20,
                 borderRadius: "50%",
-                border: "1.5px dashed rgba(139,92,246,0.45)",
+                border: "1.5px dashed rgba(214, 174, 104, 0.52)",
                 pointerEvents: "none",
               }}
             />
@@ -243,14 +243,14 @@ export default function ThreeDTurntable({
         )}
 
         {!loading && job?.status === "failed" && (
-          <div style={{ textAlign: "center", color: "#fda4af", padding: 24 }}>
+          <div style={{ textAlign: "center", color: "#fca59a", padding: 24 }}>
             <div style={{ fontWeight: 700, marginBottom: 6 }}>3D spin could not finish</div>
             <div style={{ fontSize: "0.8rem" }}>{job.message}</div>
           </div>
         )}
       </div>
 
-      <p style={{ fontSize: "0.74rem", color: "#64748b", textAlign: "center", lineHeight: 1.4 }}>
+      <p style={{ fontSize: "0.74rem", color: "var(--muted)", textAlign: "center", lineHeight: 1.4 }}>
         {job?.disclosure ??
           "360° AI-reconstructed 3D preview created from your front try-on photo (back view is AI-estimated)."}
       </p>

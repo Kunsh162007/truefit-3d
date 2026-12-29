@@ -41,7 +41,7 @@ export default function FriendPollPage({
     return (
       <main style={{ maxWidth: 640, margin: "60px auto", padding: 24, textAlign: "center" }}>
         <h1>Poll Expired or Not Found</h1>
-        <p style={{ color: "#64748b", marginTop: 8 }}>{error}</p>
+        <p style={{ color: "var(--muted)", marginTop: 8 }}>{error}</p>
       </main>
     );
   }
@@ -63,20 +63,21 @@ export default function FriendPollPage({
       <div style={{ textAlign: "center", marginBottom: 20 }}>
         <span
           style={{
-            background: "#eef2ff",
-            color: "#4338ca",
+            background: "var(--amber-soft)",
+            border: "1px solid var(--amber-border)",
+            color: "var(--amber-ink)",
             padding: "4px 12px",
             borderRadius: 999,
             fontSize: "0.75rem",
             fontWeight: 700,
           }}
         >
-          TrueFit 3D • Ask a Friend
+          Pehnava • Ask a Friend
         </span>
         <h1 className="font-display" style={{ fontSize: "1.6rem", fontWeight: 800, marginTop: 8 }}>
           Which Look Fits Better?
         </h1>
-        <p style={{ color: "#64748b", fontSize: "0.88rem" }}>
+        <p style={{ color: "var(--muted)", fontSize: "0.88rem" }}>
           Tap a quick note and vote in 3 seconds — no sign-in needed.
         </p>
       </div>
@@ -88,7 +89,6 @@ export default function FriendPollPage({
             key={tag}
             type="button"
             className={`tf-pill-btn ${selectedTag === tag ? "active" : ""}`}
-            style={{ border: "1px solid #cbd5e1" }}
             onClick={() => setSelectedTag(tag)}
           >
             {tag}
@@ -104,8 +104,8 @@ export default function FriendPollPage({
           <div
             key={key}
             style={{
-              background: "#fff",
-              border: voted === key ? "2px solid #4338ca" : "1px solid #e2e8f0",
+              background: "var(--surface)",
+              border: voted === key ? "2px solid var(--terracotta)" : "1px solid var(--border)",
               borderRadius: 16,
               padding: 14,
               display: "flex",
@@ -113,15 +113,21 @@ export default function FriendPollPage({
               gap: 10,
             }}
           >
-            <div style={{ fontWeight: 800, fontSize: "0.9rem" }}>
+            <div style={{ fontWeight: 800, fontSize: "0.9rem", color: "var(--ink)" }}>
               Look {key}: {data.label} (Size {data.size})
             </div>
             <img
               src={data.imageUrl}
               alt={data.label}
-              style={{ width: "100%", aspectRatio: "3 / 4.2", objectFit: "contain", borderRadius: 12, background: "#eef1f6" }}
+              style={{
+                width: "100%",
+                aspectRatio: "3 / 4.2",
+                objectFit: "contain",
+                borderRadius: 12,
+                background: "var(--surface-muted)",
+              }}
             />
-            <div style={{ fontSize: "0.8rem", fontWeight: 700, color: "#334155" }}>
+            <div style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--ink-soft)" }}>
               {votes} vote{votes === 1 ? "" : "s"} ({pct}%)
             </div>
             <button

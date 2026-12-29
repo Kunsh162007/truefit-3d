@@ -47,7 +47,19 @@ export default function CartDrawer({ open, items, onRemoveItem, onClose }: CartD
           <button
             type="button"
             onClick={onClose}
-            style={{ border: "1px solid var(--border)", background: "var(--surface-muted)", color: "var(--ink)", borderRadius: 999, width: 32, height: 32 }}
+            aria-label="Close Shopping Bag"
+            style={{
+              border: "1px solid var(--border)",
+              background: "var(--surface-muted)",
+              color: "var(--ink)",
+              borderRadius: 999,
+              width: 32,
+              height: 32,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+            }}
           >
             <X size={16} />
           </button>

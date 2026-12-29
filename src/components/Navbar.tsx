@@ -78,8 +78,28 @@ export default function Navbar({
           )}
 
           <a href="/" className="tf-brand" style={{ textDecoration: "none" }}>
-            <span className="tf-brand-dot" />
-            <span style={{ fontFamily: "var(--font-pehnava-serif), Georgia, serif", fontSize: "1.32rem", letterSpacing: "0.02em" }}>
+            <svg
+              width="24"
+              height="18"
+              viewBox="0 0 42 30"
+              fill="none"
+              aria-hidden="true"
+              style={{ color: "var(--terracotta)", flexShrink: 0 }}
+            >
+              <path
+                d="M21 8.5C21 6.5 23.2 5.2 24.4 3.8C25.5 2.5 24.6 1 22.3 1C20.2 1 18.8 2.2 18.7 3.7"
+                stroke="currentColor"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+              />
+              <path
+                d="M21 8.5L3.6 21.8C2.1 22.9 2.9 25.4 4.8 25.4H37.2C39.1 25.4 39.9 22.9 38.4 21.8L21 8.5Z"
+                stroke="currentColor"
+                strokeWidth="2.8"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span style={{ fontFamily: "var(--font-pehnava-serif), Georgia, serif", fontSize: "1.35rem", letterSpacing: "0.02em" }}>
               Pehnava
             </span>
           </a>

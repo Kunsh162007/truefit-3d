@@ -144,7 +144,19 @@ export default function CompareModal({
           <button
             type="button"
             onClick={onClose}
-            style={{ border: "1px solid var(--border)", background: "var(--surface-muted)", color: "var(--ink)", borderRadius: 999, width: 32, height: 32 }}
+            aria-label="Close compare modal"
+            style={{
+              border: "1px solid var(--border)",
+              background: "var(--surface-muted)",
+              color: "var(--ink)",
+              borderRadius: 999,
+              width: 32,
+              height: 32,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+            }}
           >
             <X size={16} />
           </button>
@@ -205,7 +217,7 @@ export default function CompareModal({
         </div>
 
         {error && (
-          <div style={{ fontSize: "0.8rem", color: "#be123c", marginBottom: 10 }}>{error}</div>
+          <div style={{ fontSize: "0.8rem", color: "var(--rose-ink)", marginBottom: 10 }}>{error}</div>
         )}
 
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
@@ -237,18 +249,19 @@ export default function CompareModal({
           <div
             style={{
               marginTop: 12,
-              background: "#ecfdf5",
-              border: "1px solid #a7f3d0",
+              background: "var(--emerald-soft)",
+              border: "1px solid var(--emerald-border)",
               borderRadius: 10,
               padding: "10px 12px",
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
               gap: 8,
+              flexWrap: "wrap",
               fontSize: "0.8rem",
             }}
           >
-            <a href={shareUrl} target="_blank" rel="noreferrer" style={{ color: "#065f46", fontWeight: 700 }}>
+            <a href={shareUrl} target="_blank" rel="noreferrer" style={{ color: "var(--emerald-ink)", fontWeight: 700 }}>
               {shareUrl}
             </a>
             <button

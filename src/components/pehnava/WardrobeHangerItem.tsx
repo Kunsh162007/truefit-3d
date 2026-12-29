@@ -19,6 +19,7 @@ interface WardrobeHangerItemProps {
   /** In compact Overview mode, clicking opens the zoomed portion (or spotlight). */
   onCompactClick?: (product: ProductItem) => void;
   spotlighted?: boolean;
+  recommendedFit?: { size: SizeCode; score: number; badgeLabel: string } | null;
 }
 
 /**
@@ -128,6 +129,7 @@ export default function WardrobeHangerItem({
   onToggleCompare,
   onCompactClick,
   spotlighted = false,
+  recommendedFit = null,
 }: WardrobeHangerItemProps) {
   const [colorIdx, setColorIdx] = useState(0);
   const [imgFallback, setImgFallback] = useState(false);
@@ -325,12 +327,20 @@ export default function WardrobeHangerItem({
           </div>
         </div>
 
+        {/* Personal Recommended Fit Tailor Pill (when standing photo is saved) */}
+        {recommendedFit && (
+          <div className="pn-hang-fit-pill" title={recommendedFit.badgeLabel}>
+            ★ Your Size: {recommendedFit.size} ({recommendedFit.score}%)
+          </div>
+        )}
+
         {/* Size Availability Pills */}
         <div className="pn-hang-sizes" aria-label="Available sizes">
           {SIZE_ORDER.map((sz) => {
             const ok = activeSizes[sz].inStock;
+            const isRec = recommendedFit?.size === sz;
             return (
-              <span key={sz} className={`pn-hang-size-pill ${ok ? "in" : "oos"}`}>
+              <span key={sz} className={`pn-hang-size-pill ${ok ? "in" : "oos"} ${isRec ? "rec" : ""}`}>
                 {sz}
               </span>
             );

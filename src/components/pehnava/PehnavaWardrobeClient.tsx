@@ -23,6 +23,7 @@ import OutfitBuilderModal from "@/components/OutfitBuilderModal";
 import StoreOwnerModal from "@/components/StoreOwnerModal";
 import WardrobeHangerItem from "@/components/pehnava/WardrobeHangerItem";
 import { clearClientTryOnCache } from "@/lib/clientTryOnCache";
+import { evaluateProductFit } from "@/lib/fitEngine";
 import { clearSavedFitPass, loadSavedFitPass, SavedFitPass } from "@/lib/fitPassStorage";
 import { hybridSearchProducts } from "@/lib/hybridSearch";
 import {
@@ -559,6 +560,25 @@ export default function PehnavaWardrobeClient({
     return parentId ? WARDROBE_PORTIONS.find((p) => p.id === parentId) ?? null : null;
   }, [activeCategory]);
 
+  const fitMap = useMemo(() => {
+    const map = new Map<string, { size: SizeCode; score: number; badgeLabel: string }>();
+    if (!fitPass?.body) return map;
+    for (const prod of products) {
+      const rep = evaluateProductFit({
+        body: fitPass.body,
+        product: prod,
+        fitPreference: fitPass.fitPreference,
+      });
+      const recEval = rep.evaluations[rep.recommendedSize];
+      map.set(prod.id, {
+        size: rep.recommendedSize,
+        score: recEval.fitScore,
+        badgeLabel: recEval.badgeLabel,
+      });
+    }
+    return map;
+  }, [products, fitPass]);
+
   const activeProduct =
     selectedProductId !== null ? products.find((p) => p.id === selectedProductId) ?? null : null;
   const drawerProduct = activeProduct ?? products[0] ?? null;
@@ -718,6 +738,60 @@ export default function PehnavaWardrobeClient({
           </div>
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            {fitPass && (
+              <div
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  background: "var(--emerald-soft)",
+                  border: "1px solid var(--emerald-border)",
+                  color: "var(--emerald-ink)",
+                  borderRadius: 999,
+                  padding: "4px 10px",
+                  fontSize: "0.75rem",
+                  fontWeight: 700,
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomSandbox(null);
+                    setFittingRoomOpen(true);
+                  }}
+                  style={{
+                    border: "none",
+                    background: "transparent",
+                    color: "inherit",
+                    fontSize: "inherit",
+                    fontWeight: "inherit",
+                    padding: 0,
+                  }}
+                >
+                  Photo Ready • {fitPass.heightCm} cm
+                </button>
+                <button
+                  type="button"
+                  title="Forget saved photo"
+                  aria-label="Forget saved photo"
+                  onClick={() => {
+                    clearSavedFitPass();
+                    clearClientTryOnCache();
+                    setFitPass(null);
+                  }}
+                  style={{
+                    border: "none",
+                    background: "transparent",
+                    color: "inherit",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    padding: 0,
+                  }}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            )}
             <button
               type="button"
               className="tf-action-chip"
@@ -1037,6 +1111,7 @@ export default function PehnavaWardrobeClient({
                       product={product}
                       variant="full"
                       spotlighted={spotlightProductId === product.id}
+                      recommendedFit={fitMap.get(product.id) ?? null}
                       compareKeys={compareKeys}
                       wishlistIds={wishlistIds}
                       onToggleWishlist={handleToggleWishlist}
@@ -1209,6 +1284,12 @@ export default function PehnavaWardrobeClient({
         <FittingRoomDrawer
           open={fittingRoomOpen}
           product={drawerProduct}
+          catalogProducts={products}
+          onSwitchProduct={(prod, cIdx = 0) => {
+            setCustomSandbox(null);
+            setSelectedProductId(prod.id);
+            setSelectedColorIdx(cIdx);
+          }}
           customSandbox={customSandbox}
           initialSize={selectedSize}
           initialColorIdx={selectedColorIdx}

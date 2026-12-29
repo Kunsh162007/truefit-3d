@@ -333,7 +333,7 @@ export default function ProductWindowClient({
         onSubmitSearch={(e) => {
           e.preventDefault();
           const trimmed = searchInput.trim();
-          window.location.assign(trimmed ? `/?q=${encodeURIComponent(trimmed)}` : "/");
+          window.location.assign(trimmed ? `/wardrobe?q=${encodeURIComponent(trimmed)}` : "/wardrobe");
         }}
         onClearSearch={() => setSearchInput("")}
         theme={theme}
@@ -371,7 +371,7 @@ export default function ProductWindowClient({
           onCloseDetail={() => {
             window.close();
             setTimeout(() => {
-              window.location.assign("/");
+              window.location.assign("/wardrobe");
             }, 150);
           }}
         />
@@ -580,6 +580,18 @@ export default function ProductWindowClient({
       <FittingRoomDrawer
         open={fittingRoomOpen}
         product={product}
+        catalogProducts={allProducts}
+        onSwitchProduct={(prod, cIdx = 0) => {
+          if (prod.id === product.id) {
+            setSelectedColorIdx(cIdx);
+          } else {
+            window.open(
+              `/product/${encodeURIComponent(prod.id)}?color=${cIdx}`,
+              "_blank",
+              "noopener,noreferrer"
+            );
+          }
+        }}
         customSandbox={null}
         initialSize={selectedSize}
         initialColorIdx={selectedColorIdx}

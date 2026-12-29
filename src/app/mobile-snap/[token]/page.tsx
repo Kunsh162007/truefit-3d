@@ -66,8 +66,8 @@ export default function MobileSnapPage({
     <main style={{ maxWidth: 460, margin: "0 auto", padding: 20 }}>
       <div
         style={{
-          background: "#fff",
-          border: "1px solid #e2e8f0",
+          background: "var(--surface)",
+          border: "1px solid var(--border)",
           borderRadius: 16,
           padding: 20,
           display: "flex",
@@ -75,21 +75,21 @@ export default function MobileSnapPage({
           gap: 14,
         }}
       >
-        <h1 className="font-display" style={{ fontSize: "1.3rem", fontWeight: 800 }}>
-          TrueFit 3D • Phone Photo Bridge
+        <h1 className="font-display" style={{ fontSize: "1.3rem", fontWeight: 800, color: "var(--ink)" }}>
+          Pehnava • Phone Photo Bridge
         </h1>
-        <p style={{ fontSize: "0.84rem", color: "#64748b" }}>
+        <p style={{ fontSize: "0.84rem", color: "var(--muted)" }}>
           Take or pick 1 standing front photo — it will appear directly on your laptop fitting room!
         </p>
 
         {done ? (
           <div
             style={{
-              background: "#ecfdf5",
-              border: "1px solid #a7f3d0",
+              background: "var(--emerald-soft)",
+              border: "1px solid var(--emerald-border)",
               borderRadius: 12,
               padding: 16,
-              color: "#065f46",
+              color: "var(--emerald-ink)",
               display: "flex",
               alignItems: "center",
               gap: 10,
@@ -106,7 +106,7 @@ export default function MobileSnapPage({
                 type="checkbox"
                 checked={consent}
                 onChange={(e) => setConsent(e.target.checked)}
-                style={{ marginTop: 3 }}
+                style={{ marginTop: 3, accentColor: "#b85a3a" }}
               />
               <span>I am 18+ and agree to virtual try-on processing.</span>
             </label>
@@ -122,7 +122,7 @@ export default function MobileSnapPage({
                 max={205}
                 value={heightCm}
                 onChange={(e) => setHeightCm(Number(e.target.value))}
-                style={{ width: "100%", accentColor: "#4338ca" }}
+                style={{ width: "100%", accentColor: "#b85a3a" }}
               />
             </div>
 
@@ -144,12 +144,12 @@ export default function MobileSnapPage({
             {error && (
               <div
                 style={{
-                  background: "#fff1f2",
-                  border: "1px solid #fda4af",
+                  background: "var(--rose-soft)",
+                  border: "1px solid var(--rose-border)",
                   borderRadius: 10,
                   padding: 10,
                   fontSize: "0.8rem",
-                  color: "#be123c",
+                  color: "var(--rose-ink)",
                   display: "flex",
                   gap: 8,
                 }}

@@ -101,7 +101,19 @@ export default function JudgeSandboxModal({
         <button
           type="button"
           onClick={onClose}
-          style={{ border: "1px solid var(--border)", background: "var(--surface-muted)", color: "var(--ink)", borderRadius: 999, width: 32, height: 32 }}
+          aria-label="Close modal"
+          style={{
+            border: "1px solid var(--border)",
+            background: "var(--surface-muted)",
+            color: "var(--ink)",
+            borderRadius: 999,
+            width: 32,
+            height: 32,
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexShrink: 0,
+          }}
         >
             <X size={16} />
           </button>
@@ -116,7 +128,7 @@ export default function JudgeSandboxModal({
               <div style={{ position: "relative", flex: 1, minWidth: 200 }}>
                 <Link2
                   size={15}
-                  style={{ position: "absolute", left: 10, top: 11, color: "#94a3b8" }}
+                  style={{ position: "absolute", left: 10, top: 11, color: "var(--muted)" }}
                 />
                 <input
                   type="url"
@@ -129,8 +141,9 @@ export default function JudgeSandboxModal({
                   }}
                   style={{
                     width: "100%",
-                    border: "1px solid #dfd1c0",
-                    background: "#ffffff",
+                    border: "1px solid var(--border)",
+                    background: "var(--surface)",
+                    color: "var(--ink)",
                     borderRadius: 10,
                     padding: "9px 10px 9px 32px",
                     fontSize: "0.84rem",
@@ -155,7 +168,7 @@ export default function JudgeSandboxModal({
               </label>
             </div>
             {imageFile && (
-              <div style={{ fontSize: "0.74rem", color: "#0f766e", marginTop: 4, fontWeight: 600 }}>
+              <div style={{ fontSize: "0.74rem", color: "var(--emerald-ink)", marginTop: 4, fontWeight: 600 }}>
                 ✓ Attached: {imageFile.name}
               </div>
             )}
@@ -172,8 +185,9 @@ export default function JudgeSandboxModal({
               onChange={(e) => setTitle(e.target.value)}
               style={{
                 width: "100%",
-                border: "1px solid #dfd1c0",
-                background: "#ffffff",
+                border: "1px solid var(--border)",
+                background: "var(--surface)",
+                color: "var(--ink)",
                 borderRadius: 10,
                 padding: "9px 12px",
                 fontSize: "0.84rem",
@@ -193,7 +207,6 @@ export default function JudgeSandboxModal({
                   onClick={() => setCategory(cat.id)}
                   className={`tf-pill-btn ${category === cat.id ? "active" : ""}`}
                   style={{
-                    border: "1px solid #dfd1c0",
                     padding: "6px 11px",
                     fontSize: "0.78rem",
                   }}
