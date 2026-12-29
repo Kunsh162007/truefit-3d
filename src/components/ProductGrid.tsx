@@ -1,17 +1,22 @@
 "use client";
 
-import React, { useRef, useState } from "react";
-import { Check, Layers, Sparkles } from "lucide-react";
-import { ProductItem, SIZE_ORDER } from "@/types/truefit";
+import React, { useMemo, useRef, useState } from "react";
+import { Check, Heart, Layers, ShoppingBag, Sparkles } from "lucide-react";
+import { ProductItem, SIZE_ORDER, SizeCode } from "@/types/truefit";
 
 const LONG_PRESS_MS = 450;
 const MOVE_TOLERANCE_PX = 12;
+
+type SortMode = "featured" | "price_asc" | "price_desc" | "bestsellers" | "newest";
 
 interface ProductGridProps {
   products: ProductItem[];
   categoryTitle?: string;
   compareKeys: string[];
   compareMode?: boolean;
+  wishlistIds?: string[];
+  onToggleWishlist?: (productId: string) => void;
+  onQuickAddToCart?: (product: ProductItem, size: SizeCode, colorIdx: number) => void;
   onOpenFittingRoom: (product: ProductItem, colorIdx?: number) => void;
   onToggleCompare: (productId: string, colorIdx: number) => void;
   onToggleCompareMode?: () => void;
@@ -23,6 +28,9 @@ export default function ProductGrid({
   categoryTitle = "Featured Collection",
   compareKeys,
   compareMode = false,
+  wishlistIds = [],
+  onToggleWishlist,
+  onQuickAddToCart,
   onOpenFittingRoom,
   onToggleCompare,
   onToggleCompareMode,
@@ -30,10 +38,52 @@ export default function ProductGrid({
 }: ProductGridProps) {
   const [cardColorIdxByProduct, setCardColorIdxByProduct] = useState<Record<string, number>>({});
   const [pressingProductId, setPressingProductId] = useState<string | null>(null);
+  const [sortMode, setSortMode] = useState<SortMode>("featured");
+  const [sizeFilter, setSizeFilter] = useState<SizeCode | "ALL">("ALL");
+  const [colorFilter, setColorFilter] = useState<string>("ALL");
   const timerRef = useRef<number | null>(null);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const suppressNextClickRef = useRef(false);
   const lastLongPressAtRef = useRef(0);
+
+  const availableColors = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      for (const c of p.colors) {
+        const token = c.name.trim().split(/\s+/).slice(-1)[0];
+        if (token) counts.set(token, (counts.get(token) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([name]) => name);
+  }, [products]);
+
+  const displayedProducts = useMemo(() => {
+    let list = products.slice();
+    if (sizeFilter !== "ALL") {
+      list = list.filter((p) => p.sizes[sizeFilter]?.inStock);
+    }
+    if (colorFilter !== "ALL") {
+      const needle = colorFilter.toLowerCase();
+      list = list.filter((p) => p.colors.some((c) => c.name.toLowerCase().includes(needle)));
+    }
+    if (sortMode === "price_asc") {
+      list.sort((a, b) => a.price - b.price);
+    } else if (sortMode === "price_desc") {
+      list.sort((a, b) => b.price - a.price);
+    } else if (sortMode === "bestsellers") {
+      list.sort(
+        (a, b) =>
+          (b.occasions.includes("Party") ? 1 : 0) - (a.occasions.includes("Party") ? 1 : 0) ||
+          b.colors.length - a.colors.length
+      );
+    } else if (sortMode === "newest") {
+      list.reverse();
+    }
+    return list;
+  }, [products, sizeFilter, colorFilter, sortMode]);
 
   function clearLongPressTimer() {
     if (timerRef.current !== null) {
@@ -58,7 +108,7 @@ export default function ProductGrid({
       >
         <div>
           <h2 className="font-display" style={{ fontSize: "1.18rem", fontWeight: 800, color: "var(--ink)" }}>
-            {categoryTitle} ({products.length})
+            {categoryTitle} ({displayedProducts.length})
           </h2>
           <p style={{ fontSize: "0.84rem", color: "var(--muted)" }}>
             Click any photo to open product details, or long-press an image to select multiple items.
@@ -89,8 +139,104 @@ export default function ProductGrid({
         </div>
       </div>
 
+      {/* Boutique Filter & Sort Bar */}
+      <div
+        style={{
+          display: "flex",
+          gap: 10,
+          alignItems: "center",
+          flexWrap: "wrap",
+          background: "var(--surface)",
+          border: "1px solid var(--border)",
+          borderRadius: 14,
+          padding: "9px 12px",
+          marginBottom: 16,
+        }}
+      >
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.78rem", fontWeight: 700, color: "var(--ink-soft)" }}>
+          Sort:
+          <select
+            value={sortMode}
+            onChange={(e) => setSortMode(e.target.value as SortMode)}
+            style={{
+              border: "1px solid var(--border)",
+              borderRadius: 8,
+              padding: "4px 8px",
+              fontSize: "0.78rem",
+              fontWeight: 600,
+            }}
+          >
+            <option value="featured">Featured</option>
+            <option value="price_asc">Price: Low to High</option>
+            <option value="price_desc">Price: High to Low</option>
+            <option value="bestsellers">Best Sellers</option>
+            <option value="newest">Newest Arrivals</option>
+          </select>
+        </label>
+
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.78rem", fontWeight: 700, color: "var(--ink-soft)" }}>
+          Size:
+          <select
+            value={sizeFilter}
+            onChange={(e) => setSizeFilter(e.target.value as SizeCode | "ALL")}
+            style={{
+              border: "1px solid var(--border)",
+              borderRadius: 8,
+              padding: "4px 8px",
+              fontSize: "0.78rem",
+              fontWeight: 600,
+            }}
+          >
+            <option value="ALL">All Sizes</option>
+            {SIZE_ORDER.map((sz) => (
+              <option key={sz} value={sz}>
+                {sz} (In Stock)
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.78rem", fontWeight: 700, color: "var(--ink-soft)" }}>
+          Colour:
+          <select
+            value={colorFilter}
+            onChange={(e) => setColorFilter(e.target.value)}
+            style={{
+              border: "1px solid var(--border)",
+              borderRadius: 8,
+              padding: "4px 8px",
+              fontSize: "0.78rem",
+              fontWeight: 600,
+            }}
+          >
+            <option value="ALL">All Colours</option>
+            {availableColors.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {(sortMode !== "featured" || sizeFilter !== "ALL" || colorFilter !== "ALL") && (
+          <button
+            type="button"
+            className="tf-action-chip"
+            style={{ padding: "4px 10px", fontSize: "0.74rem", marginLeft: "auto" }}
+            onClick={() => {
+              setSortMode("featured");
+              setSizeFilter("ALL");
+              setColorFilter("ALL");
+            }}
+          >
+            Reset Filters
+          </button>
+        )}
+      </div>
+
       <div className="tf-grid">
-        {products.map((product) => {
+        {displayedProducts.map((product) => {
+          const isWished = wishlistIds.includes(product.id);
           const colorIdx = cardColorIdxByProduct[product.id] ?? 0;
           const compareKey = `${product.id}::${colorIdx}`;
           const compareIdx = compareKeys.indexOf(compareKey);
@@ -335,12 +481,44 @@ export default function ProductGrid({
                   <button
                     type="button"
                     className="tf-primary-indigo-btn"
-                    style={{ padding: "9px 12px", fontSize: "0.82rem", borderRadius: 10 }}
+                    style={{ padding: "9px 12px", fontSize: "0.82rem", borderRadius: 10, flex: 1 }}
                     onClick={() => onOpenFittingRoom(product, colorIdx)}
                   >
                     <Sparkles size={14} />
                     Try On
                   </button>
+                  {onQuickAddToCart && (
+                    <button
+                      type="button"
+                      className="tf-action-chip"
+                      title="Add to Bag"
+                      aria-label={`Add ${product.displayTitle} to bag`}
+                      style={{ borderRadius: 10, padding: "0 11px" }}
+                      onClick={() => {
+                        const firstInStock = SIZE_ORDER.find((s) => activeSizes[s].inStock) ?? "M";
+                        onQuickAddToCart(product, firstInStock, colorIdx);
+                      }}
+                    >
+                      <ShoppingBag size={15} />
+                    </button>
+                  )}
+                  {onToggleWishlist && (
+                    <button
+                      type="button"
+                      className="tf-action-chip"
+                      title={isWished ? "Remove from Wishlist" : "Save to Wishlist"}
+                      aria-label={isWished ? `Remove ${product.displayTitle} from wishlist` : `Save ${product.displayTitle} to wishlist`}
+                      style={{
+                        borderRadius: 10,
+                        padding: "0 10px",
+                        color: isWished ? "#b85a3a" : "var(--ink)",
+                        borderColor: isWished ? "#b85a3a" : "var(--border)",
+                      }}
+                      onClick={() => onToggleWishlist(product.id)}
+                    >
+                      <Heart size={15} fill={isWished ? "#b85a3a" : "none"} />
+                    </button>
+                  )}
                 </div>
               </div>
             </article>

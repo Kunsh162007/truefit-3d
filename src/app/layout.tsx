@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { Cormorant_Garamond, Inter, Plus_Jakarta_Sans } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 
@@ -16,15 +16,22 @@ const jakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
+const cormorant = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["600", "700"],
+  variable: "--font-pehnava-serif",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "TrueFit 3D — Virtual Try-On, Real Fit & 360° Preview",
+  title: "Pehnava — Wear Your Vibe | 3D Indian Market & Virtual Try-On",
   description:
-    "Proportion-aware virtual try-on, centimeter fit guidance, and 360° 3D outfit spinning powered by Clothsy AI.",
+    "Step into Pehnava, an interactive 3D Indian clothing boutique with virtual try-on, centimeter fit guidance, and 360° 3D outfit spinning.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${jakarta.variable}`}>
+    <html lang="en" className={`${inter.variable} ${jakarta.variable} ${cormorant.variable}`}>
       <body>
         {children}
         <Script

@@ -8,6 +8,7 @@ import type {
 
 export const SHOP_STORAGE_KEYS = {
   cart: "truefit_cart_items",
+  wishlist: "truefit_wishlist_items",
   compare: "truefit_compare_items",
   outfit: "truefit_outfit_slots",
   theme: "truefit_theme",
@@ -51,6 +52,17 @@ export function purgeStaleShopStorage(): void {
       // Ignore storage errors
     }
   }
+}
+
+/** Loads persisted wishlist product IDs across reloads and tabs. */
+export function loadStoredWishlist(): string[] {
+  const parsed = readJsonStorage<string[]>(SHOP_STORAGE_KEYS.wishlist, []);
+  return Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string") : [];
+}
+
+/** Persists wishlist product IDs across reloads and tabs. */
+export function saveStoredWishlist(ids: string[]): void {
+  writeJsonStorage(SHOP_STORAGE_KEYS.wishlist, ids);
 }
 
 /** Loads persisted shopping bag items shared across storefront tabs. */

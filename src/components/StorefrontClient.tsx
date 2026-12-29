@@ -10,6 +10,9 @@ import InlineCompareSection from "@/components/InlineCompareSection";
 import JudgeSandboxModal from "@/components/JudgeSandboxModal";
 import Navbar from "@/components/Navbar";
 import OutfitBuilderModal from "@/components/OutfitBuilderModal";
+import PehnavaStorefrontExperience, {
+  PehnavaCategoryFilter,
+} from "@/components/pehnava/PehnavaStorefrontExperience";
 import ProductGrid from "@/components/ProductGrid";
 import Sidebar, { SIDEBAR_CATEGORIES } from "@/components/Sidebar";
 import StoreOwnerModal from "@/components/StoreOwnerModal";
@@ -21,11 +24,13 @@ import {
   loadStoredCompare,
   loadStoredOutfitSlots,
   loadStoredTheme,
+  loadStoredWishlist,
   purgeStaleShopStorage,
   saveStoredCart,
   saveStoredCompare,
   saveStoredOutfitSlots,
   saveStoredTheme,
+  saveStoredWishlist,
   subscribeShopState,
 } from "@/lib/shopStateStorage";
 import {
@@ -94,12 +99,16 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
   const [insightsOpen, setInsightsOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartEntry[]>([]);
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
   const [storageReady, setStorageReady] = useState(false);
 
   useEffect(() => {
     purgeStaleShopStorage();
     setFitPass(loadSavedFitPass());
     setCartItems(loadStoredCart());
+    setWishlistIds(loadStoredWishlist());
     setCompareItems(loadStoredCompare());
     setOutfitSlots(loadStoredOutfitSlots());
 
@@ -124,6 +133,7 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
     const unsubscribe = subscribeShopState(() => {
       setFitPass(loadSavedFitPass());
       setCartItems(loadStoredCart());
+      setWishlistIds(loadStoredWishlist());
       setCompareItems(loadStoredCompare());
       setOutfitSlots(loadStoredOutfitSlots());
       const syncedTheme = loadStoredTheme();
@@ -264,6 +274,49 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
     saveStoredOutfitSlots(outfitSlots);
   }, [outfitSlots, storageReady]);
 
+  useEffect(() => {
+    if (!storageReady) return;
+    saveStoredWishlist(wishlistIds);
+  }, [wishlistIds, storageReady]);
+
+  function handleToggleWishlist(productId: string) {
+    setWishlistIds((prev) =>
+      prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId]
+    );
+  }
+
+  function handleQuickAddToCart(product: ProductItem, size: SizeCode, colorIdx = 0) {
+    const sw = product.colors[colorIdx] ?? product.colors[0];
+    setCartItems((prev) => [
+      ...prev,
+      {
+        key: `${product.id}-${size}-${Date.now()}`,
+        productId: product.id,
+        title: product.displayTitle,
+        price: product.price,
+        currency: product.currency,
+        size,
+        fitLabel: product.intendedFit === "oversized" ? "Relaxed Fit" : "Standard Fit",
+        colorName: sw?.name ?? "Default",
+        imageUrl: sw?.imageUrl ?? product.imageUrl,
+      },
+    ]);
+    setCartOpen(true);
+  }
+
+  function scrollToCatalog() {
+    setTimeout(() => {
+      document.getElementById("catalog-grid-section")?.scrollIntoView({ behavior: "smooth" });
+    }, 60);
+  }
+
+  function handleSelectPehnavaCategory(filter: PehnavaCategoryFilter, shouldScroll = true) {
+    setActiveCategory(filter);
+    setAppliedSearch("");
+    setSearchInput("");
+    if (shouldScroll) scrollToCatalog();
+  }
+
   function handleToggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
@@ -295,9 +348,22 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
       products.filter((p) => {
         if (activeCategory === "all") return true;
         if (activeCategory === "party") return p.occasions.includes("Party");
+        if (activeCategory === "bestsellers") {
+          return p.occasions.includes("Party") || p.colors.length >= 3;
+        }
+        if (activeCategory === "new_arrivals") return p.occasions.includes("Weekend");
+        if (activeCategory === "wishlist") return wishlistIds.includes(p.id);
+        if (activeCategory === "tops_shirts") return p.category === "tshirt" || p.category === "shirt";
+        if (activeCategory === "bottoms") {
+          return p.category === "jeans" || p.category === "trousers" || p.category === "joggers";
+        }
+        if (activeCategory === "outerwear") return p.category === "coat" || p.category === "jacket";
+        if (activeCategory === "cozy_dresses") {
+          return p.category === "hoodie" || p.category === "sweater" || p.category === "dress";
+        }
         return p.category === activeCategory;
       }),
-    [products, activeCategory]
+    [products, activeCategory, wishlistIds]
   );
 
   const searchResult = useMemo(
@@ -407,6 +473,40 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
 
   return (
     <div style={{ paddingBottom: compareItems.length > 0 ? 84 : 20 }}>
+      {/* ==================== IMMERSIVE 3D INDIAN MARKET HERO (PEHNAVA) ==================== */}
+      <PehnavaStorefrontExperience
+        products={products}
+        authUser={authUser}
+        cartCount={cartItems.length}
+        wishlistIds={wishlistIds}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        onOpenAuth={() => {
+          setAuthReason(null);
+          setAuthModalOpen(true);
+        }}
+        onOpenCart={() => setCartOpen(true)}
+        onOpenSearch={() => {
+          scrollToCatalog();
+          setTimeout(() => {
+            const input = document.querySelector<HTMLInputElement>(".tf-search-input");
+            input?.focus();
+          }, 360);
+        }}
+        onSelectCategory={handleSelectPehnavaCategory}
+        onOpenTryOn={(prod, cIdx = 0) => {
+          if (!canStartTryOnForItem(prod.id)) return;
+          setCustomSandbox(null);
+          setSelectedProductId(prod.id);
+          setSelectedColorIdx(cIdx);
+          setFittingRoomOpen(true);
+        }}
+        onAddToCart={handleQuickAddToCart}
+        onToggleWishlist={handleToggleWishlist}
+        onOpenAbout={() => setAboutOpen(true)}
+        onOpenContact={() => setContactOpen(true)}
+      />
+
       <Navbar
         searchQuery={searchInput}
         onSearchQueryChange={(val) => {
@@ -627,10 +727,27 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
                 categoryTitle={
                   activeCategory === "all"
                     ? "Featured Collection"
+                    : activeCategory === "tops_shirts"
+                    ? "Shirts & T-Shirts"
+                    : activeCategory === "bottoms"
+                    ? "Jeans, Trousers & Joggers"
+                    : activeCategory === "outerwear"
+                    ? "Coats, Blazers & Jackets"
+                    : activeCategory === "cozy_dresses"
+                    ? "Hoodies, Knits & Party Dresses"
+                    : activeCategory === "bestsellers"
+                    ? "Best Sellers"
+                    : activeCategory === "new_arrivals"
+                    ? "New Arrivals"
+                    : activeCategory === "wishlist"
+                    ? "Your Wishlist"
                     : SIDEBAR_CATEGORIES.find((c) => c.id === activeCategory)?.label ?? "Collection"
                 }
                 compareKeys={compareKeys}
                 compareMode={compareMode}
+                wishlistIds={wishlistIds}
+                onToggleWishlist={handleToggleWishlist}
+                onQuickAddToCart={handleQuickAddToCart}
                 onOpenFittingRoom={(prod, cIdx = 0) => {
                   if (!canStartTryOnForItem(prod.id)) return;
                   setCustomSandbox(null);
@@ -936,6 +1053,87 @@ export default function StorefrontClient({ initialProducts }: StorefrontClientPr
         onRemoveItem={(k) => setCartItems((prev) => prev.filter((item) => item.key !== k))}
         onClose={() => setCartOpen(false)}
       />
+
+      {aboutOpen && (
+        <div
+          className="tf-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="About Pehnava"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAboutOpen(false);
+          }}
+        >
+          <div className="tf-modal-card" style={{ maxWidth: 540 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <h2
+                style={{
+                  fontFamily: "var(--font-pehnava-serif), Georgia, serif",
+                  fontSize: "1.6rem",
+                  fontWeight: 700,
+                }}
+              >
+                About Pehnava
+              </h2>
+              <button
+                type="button"
+                className="tf-action-chip"
+                onClick={() => setAboutOpen(false)}
+                aria-label="Close"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <p style={{ fontSize: "0.9rem", color: "var(--ink-soft)", lineHeight: 1.6, marginBottom: 12 }}>
+              <strong>Pehnava — Wear Your Vibe</strong> blends the warmth of a traditional Indian market boutique with smart digital tailoring. Step through the shutter, walk our curated racks, and preview every outfit on your own standing photo with real centimeter sizing and 360° 3D spinning.
+            </p>
+            <div style={{ fontSize: "0.82rem", color: "var(--muted)", lineHeight: 1.55 }}>
+              • 52 curated garments across coats, blazers, jackets, shirts, tees, jeans, trousers, joggers, hoodies, sweaters &amp; evening dresses.<br />
+              • Smart standing-photo fit checks &amp; virtual try-on powered by Clothsy AI.<br />
+              • Free shipping across India, secure payments &amp; easy returns.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {contactOpen && (
+        <div
+          className="tf-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Contact Pehnava"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setContactOpen(false);
+          }}
+        >
+          <div className="tf-modal-card" style={{ maxWidth: 480 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <h2
+                style={{
+                  fontFamily: "var(--font-pehnava-serif), Georgia, serif",
+                  fontSize: "1.6rem",
+                  fontWeight: 700,
+                }}
+              >
+                Visit &amp; Contact Pehnava
+              </h2>
+              <button
+                type="button"
+                className="tf-action-chip"
+                onClick={() => setContactOpen(false)}
+                aria-label="Close"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <p style={{ fontSize: "0.88rem", color: "var(--ink-soft)", lineHeight: 1.6 }}>
+              <strong>Flagship Lane:</strong> Pehnava Boutique, Main Market Street<br />
+              <strong>Hours:</strong> 10:30 AM – 9:30 PM IST (All days)<br />
+              <strong>Support:</strong> support@pehnava-boutique.example
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

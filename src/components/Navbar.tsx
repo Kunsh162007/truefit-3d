@@ -79,7 +79,9 @@ export default function Navbar({
 
           <a href="/" className="tf-brand" style={{ textDecoration: "none" }}>
             <span className="tf-brand-dot" />
-            <span>TrueFit 3D</span>
+            <span style={{ fontFamily: "var(--font-pehnava-serif), Georgia, serif", fontSize: "1.32rem", letterSpacing: "0.02em" }}>
+              Pehnava
+            </span>
           </a>
         </div>
 

@@ -131,7 +131,7 @@ export default function CartDrawer({ open, items, onRemoveItem, onClose }: CartD
             className="tf-dark-cta-btn"
             disabled={items.length === 0}
             onClick={() => {
-              alert("Order summary verified with TrueFit 3D.");
+              alert("Order summary verified with Pehnava.");
               onClose();
             }}
           >
