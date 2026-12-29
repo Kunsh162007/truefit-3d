@@ -1,7 +1,17 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Heart, Layers, Sparkles, X } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  Layers,
+  Sparkles,
+  Upload,
+  X,
+} from "lucide-react";
 import AuthModal from "@/components/AuthModal";
 import CartDrawer, { CartEntry } from "@/components/CartDrawer";
 import CompareModal from "@/components/CompareModal";
@@ -10,9 +20,8 @@ import InlineCompareSection from "@/components/InlineCompareSection";
 import JudgeSandboxModal from "@/components/JudgeSandboxModal";
 import Navbar from "@/components/Navbar";
 import OutfitBuilderModal from "@/components/OutfitBuilderModal";
-import ProductGrid from "@/components/ProductGrid";
-import Sidebar, { SIDEBAR_CATEGORIES } from "@/components/Sidebar";
 import StoreOwnerModal from "@/components/StoreOwnerModal";
+import WardrobeHangerItem from "@/components/pehnava/WardrobeHangerItem";
 import { clearClientTryOnCache } from "@/lib/clientTryOnCache";
 import { clearSavedFitPass, loadSavedFitPass, SavedFitPass } from "@/lib/fitPassStorage";
 import { hybridSearchProducts } from "@/lib/hybridSearch";
@@ -49,26 +58,142 @@ interface PehnavaWardrobeClientProps {
   initialSearch?: string;
 }
 
-const WARDROBE_SECTIONS: Array<{
+type SortMode = "featured" | "price_asc" | "price_desc" | "bestsellers" | "newest";
+
+interface WardrobePortionDef {
   id: string;
   label: string;
+  subtitle: string;
   rodNote: string;
+  subTabs?: Array<{ id: string; label: string }>;
   match: (p: ProductItem) => boolean;
-}> = [
-  { id: "outerwear", label: "Coats & Jackets", rodNote: "Tailored Blazers & Layers", match: (p) => p.category === "coat" || p.category === "jacket" },
-  { id: "tops_shirts", label: "Shirts & Tees", rodNote: "Cotton Tees, Polos & Shirts", match: (p) => p.category === "tshirt" || p.category === "shirt" },
-  { id: "bottoms", label: "Jeans & Trousers", rodNote: "Denim, Chinos & Joggers", match: (p) => p.category === "jeans" || p.category === "trousers" || p.category === "joggers" },
-  { id: "cozy_dresses", label: "Knits & Dresses", rodNote: "Hoodies, Sweaters & Party", match: (p) => p.category === "hoodie" || p.category === "sweater" || p.category === "dress" },
+}
+
+/** 6 architectural wooden wardrobe portions covering 100% of the 52-piece catalog. */
+const WARDROBE_PORTIONS: WardrobePortionDef[] = [
+  {
+    id: "coat",
+    label: "Blazers & Tailored Coats",
+    subtitle: "Evening coats, double-breasted blazers & Macs",
+    rodNote: "Structured Tailoring",
+    match: (p) => p.category === "coat",
+  },
+  {
+    id: "jacket",
+    label: "Jackets & Chore Layers",
+    subtitle: "Waxed cotton, canvas workwear & puffers",
+    rodNote: "Casual Outerwear",
+    match: (p) => p.category === "jacket",
+  },
+  {
+    id: "tops_shirts",
+    label: "Shirts, Tees & Polos",
+    subtitle: "Organic cotton tees, knit polos & corduroy shirts",
+    rodNote: "Everyday Uppers",
+    subTabs: [
+      { id: "tops_shirts", label: "All Tops & Shirts" },
+      { id: "tshirt", label: "T-Shirts & Polos" },
+      { id: "shirt", label: "Shirts" },
+    ],
+    match: (p) => p.category === "tshirt" || p.category === "shirt",
+  },
+  {
+    id: "knit_hoodies",
+    label: "Hoodies & Fine Knitwear",
+    subtitle: "Heavyweight zip hoodies & wool-cashmere knits",
+    rodNote: "Cozy Knit Rack",
+    subTabs: [
+      { id: "knit_hoodies", label: "All Knits & Hoodies" },
+      { id: "hoodie", label: "Hoodies" },
+      { id: "sweater", label: "Sweaters" },
+    ],
+    match: (p) => p.category === "hoodie" || p.category === "sweater",
+  },
+  {
+    id: "dress",
+    label: "Evening & Party Dresses",
+    subtitle: "Velvet, satin & occasion silhouettes",
+    rodNote: "Evening Dress Rail",
+    match: (p) => p.category === "dress",
+  },
+  {
+    id: "bottoms",
+    label: "Jeans, Trousers & Joggers",
+    subtitle: "Selvedge denim, tailored chinos & terry joggers",
+    rodNote: "Clamp-Hung Bottoms",
+    subTabs: [
+      { id: "bottoms", label: "All Bottoms" },
+      { id: "jeans", label: "Jeans" },
+      { id: "trousers", label: "Trousers" },
+      { id: "joggers", label: "Joggers" },
+    ],
+    match: (p) => p.category === "jeans" || p.category === "trousers" || p.category === "joggers",
+  },
 ];
+
+const CATEGORY_TITLE_MAP: Record<string, string> = {
+  all: "Full Pehnava Wardrobe",
+  coat: "Blazers & Tailored Coats",
+  jacket: "Jackets & Chore Layers",
+  outerwear: "Coats, Blazers & Jackets",
+  tops_shirts: "Shirts, Tees & Polos",
+  tshirt: "T-Shirts & Polos",
+  shirt: "Shirts & Overshirts",
+  knit_hoodies: "Hoodies & Fine Knitwear",
+  cozy_dresses: "Hoodies, Knits & Party Dresses",
+  hoodie: "Hoodies & Sweats",
+  sweater: "Sweaters & Knits",
+  dress: "Evening & Party Dresses",
+  bottoms: "Jeans, Trousers & Joggers",
+  jeans: "Denim & Jeans",
+  trousers: "Trousers & Chinos",
+  joggers: "Joggers & Trackpants",
+  party: "Evening & Party Edit",
+  bestsellers: "Best Sellers",
+  new_arrivals: "New Arrivals",
+  wishlist: "Your Saved Wishlist",
+};
+
+function findParentPortionId(categoryId: string): string | null {
+  if (categoryId === "tshirt" || categoryId === "shirt" || categoryId === "tops_shirts") {
+    return "tops_shirts";
+  }
+  if (categoryId === "hoodie" || categoryId === "sweater" || categoryId === "knit_hoodies") {
+    return "knit_hoodies";
+  }
+  if (
+    categoryId === "jeans" ||
+    categoryId === "trousers" ||
+    categoryId === "joggers" ||
+    categoryId === "bottoms"
+  ) {
+    return "bottoms";
+  }
+  if (categoryId === "coat" || categoryId === "jacket" || categoryId === "dress") {
+    return categoryId;
+  }
+  return null;
+}
 
 export default function PehnavaWardrobeClient({
   initialProducts,
   initialCategory = "all",
   initialSearch = "",
 }: PehnavaWardrobeClientProps) {
+  const normalizedInitialCat = initialCategory || "all";
+  const startsInPortion =
+    normalizedInitialCat !== "all" || Boolean(initialSearch.trim());
+
   const [products] = useState<ProductItem[]>(initialProducts);
-  const [activeCategory, setActiveCategory] = useState<string>(initialCategory || "all");
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [activeCategory, setActiveCategory] = useState<string>(normalizedInitialCat);
+  const [viewMode, setViewMode] = useState<"overview" | "portion">(
+    startsInPortion ? "portion" : "overview"
+  );
+  const [spotlightProductId, setSpotlightProductId] = useState<string | null>(null);
+
+  const [sortMode, setSortMode] = useState<SortMode>("featured");
+  const [sizeFilter, setSizeFilter] = useState<SizeCode | "ALL">("ALL");
+  const [colorFilter, setColorFilter] = useState<string>("ALL");
 
   const [searchInput, setSearchInput] = useState(initialSearch);
   const [appliedSearch, setAppliedSearch] = useState(initialSearch);
@@ -80,9 +205,6 @@ export default function PehnavaWardrobeClient({
   const [selectedColorIdx, setSelectedColorIdx] = useState<number>(0);
 
   const [mockMode, setMockMode] = useState(false);
-  const [credits, setCredits] = useState<number | null>(20);
-  const [liveKeyValid, setLiveKeyValid] = useState(false);
-  const [liveCreditsRemaining, setLiveCreditsRemaining] = useState<number | null>(null);
   const [fitPass, setFitPass] = useState<SavedFitPass | null>(null);
 
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
@@ -100,10 +222,11 @@ export default function PehnavaWardrobeClient({
   const [fittingRoomOpen, setFittingRoomOpen] = useState(false);
   const [customSandbox, setCustomSandbox] = useState<CustomSandboxSpec | null>(null);
   const [judgeModalOpen, setJudgeModalOpen] = useState(false);
-  const [outfitSlots, setOutfitSlots] = useState<Partial<Record<OutfitLayerSlot, OutfitLayerSelection>>>({});
+  const [outfitSlots, setOutfitSlots] = useState<
+    Partial<Record<OutfitLayerSlot, OutfitLayerSelection>>
+  >({});
   const [outfitModalOpen, setOutfitModalOpen] = useState(false);
   const [compareItems, setCompareItems] = useState<CompareSelection[]>([]);
-  const [compareMode, setCompareMode] = useState(false);
   const [compareExpanded, setCompareExpanded] = useState(false);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [insightsOpen, setInsightsOpen] = useState(false);
@@ -111,6 +234,9 @@ export default function PehnavaWardrobeClient({
   const [cartItems, setCartItems] = useState<CartEntry[]>([]);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [storageReady, setStorageReady] = useState(false);
+
+  const wardrobeTopRef = useRef<HTMLElement>(null);
+  const railRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   useEffect(() => {
     purgeStaleShopStorage();
@@ -143,23 +269,9 @@ export default function PehnavaWardrobeClient({
 
     fetch("/api/health")
       .then((r) => r.json())
-      .then(
-        (data: {
-          mockMode?: boolean;
-          liveKeyValid?: boolean;
-          liveCreditsRemaining?: number | null;
-          account?: { credits?: number | null };
-        }) => {
-          if (typeof data.mockMode === "boolean") setMockMode(data.mockMode);
-          if (typeof data.liveKeyValid === "boolean") setLiveKeyValid(data.liveKeyValid);
-          if (data.liveCreditsRemaining !== undefined) {
-            setLiveCreditsRemaining(data.liveCreditsRemaining);
-          }
-          if (data.account && data.account.credits !== undefined) {
-            setCredits(data.account.credits);
-          }
-        }
-      )
+      .then((data: { mockMode?: boolean }) => {
+        if (typeof data.mockMode === "boolean") setMockMode(data.mockMode);
+      })
       .catch(() => {});
 
     fetch("/api/auth/me")
@@ -196,7 +308,9 @@ export default function PehnavaWardrobeClient({
       const localKey = `truefit_recent_searches:${authUser.id}`;
       const localRaw = window.localStorage.getItem(localKey);
       const localList = localRaw ? (JSON.parse(localRaw) as string[]) : [];
-      const cloudList = Array.isArray(authProfile?.recentSearches) ? authProfile.recentSearches : [];
+      const cloudList = Array.isArray(authProfile?.recentSearches)
+        ? authProfile.recentSearches
+        : [];
       const seen = new Set<string>();
       const merged: string[] = [];
       for (const q of [...cloudList, ...(Array.isArray(localList) ? localList : [])]) {
@@ -208,7 +322,9 @@ export default function PehnavaWardrobeClient({
       }
       setRecentSearches(merged);
     } catch {
-      setRecentSearches(Array.isArray(authProfile?.recentSearches) ? authProfile.recentSearches : []);
+      setRecentSearches(
+        Array.isArray(authProfile?.recentSearches) ? authProfile.recentSearches : []
+      );
     }
   }, [authUser, authProfile?.recentSearches]);
 
@@ -239,9 +355,12 @@ export default function PehnavaWardrobeClient({
       const lower = clean.toLowerCase();
       const next = [clean, ...prev.filter((q) => q.toLowerCase() !== lower)].slice(0, 12);
       try {
-        window.localStorage.setItem(`truefit_recent_searches:${authUser.id}`, JSON.stringify(next));
+        window.localStorage.setItem(
+          `truefit_recent_searches:${authUser.id}`,
+          JSON.stringify(next)
+        );
       } catch {
-        // Ignore storage errors
+        // Ignore
       }
       return next;
     });
@@ -328,6 +447,43 @@ export default function PehnavaWardrobeClient({
     return false;
   }
 
+  function openPortion(categoryId: string, spotlightId?: string | null) {
+    setActiveCategory(categoryId);
+    setViewMode("portion");
+    setSortMode("featured");
+    setSizeFilter("ALL");
+    setColorFilter("ALL");
+    setSpotlightProductId(spotlightId ?? null);
+
+    setTimeout(() => {
+      if (spotlightId) {
+        document
+          .getElementById(`wardrobe-item-${spotlightId}`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      } else {
+        wardrobeTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }, 80);
+  }
+
+  function returnToOverview() {
+    setActiveCategory("all");
+    setAppliedSearch("");
+    setSearchInput("");
+    setSortMode("featured");
+    setSizeFilter("ALL");
+    setColorFilter("ALL");
+    setSpotlightProductId(null);
+    setViewMode("overview");
+    wardrobeTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function scrollOverviewRail(portionId: string, direction: -1 | 1) {
+    const el = railRefs.current[portionId];
+    if (!el) return;
+    el.scrollBy({ left: direction * 280, behavior: "smooth" });
+  }
+
   const categoryProducts = useMemo(
     () =>
       products.filter((p) => {
@@ -339,6 +495,9 @@ export default function PehnavaWardrobeClient({
         if (activeCategory === "new_arrivals") return p.occasions.includes("Weekend");
         if (activeCategory === "wishlist") return wishlistIds.includes(p.id);
         if (activeCategory === "tops_shirts") return p.category === "tshirt" || p.category === "shirt";
+        if (activeCategory === "knit_hoodies") {
+          return p.category === "hoodie" || p.category === "sweater";
+        }
         if (activeCategory === "bottoms") {
           return p.category === "jeans" || p.category === "trousers" || p.category === "joggers";
         }
@@ -355,7 +514,50 @@ export default function PehnavaWardrobeClient({
     () => hybridSearchProducts(categoryProducts, appliedSearch),
     [categoryProducts, appliedSearch]
   );
-  const filteredProducts = searchResult.items;
+
+  const availableColors = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of searchResult.items) {
+      for (const c of p.colors) {
+        const token = c.name.trim().split(/\s+/).slice(-1)[0];
+        if (token) counts.set(token, (counts.get(token) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([name]) => name);
+  }, [searchResult.items]);
+
+  const filteredProducts = useMemo(() => {
+    let list = searchResult.items.slice();
+    if (sizeFilter !== "ALL") {
+      list = list.filter((p) => p.sizes[sizeFilter]?.inStock);
+    }
+    if (colorFilter !== "ALL") {
+      const needle = colorFilter.toLowerCase();
+      list = list.filter((p) => p.colors.some((c) => c.name.toLowerCase().includes(needle)));
+    }
+    if (sortMode === "price_asc") {
+      list.sort((a, b) => a.price - b.price);
+    } else if (sortMode === "price_desc") {
+      list.sort((a, b) => b.price - a.price);
+    } else if (sortMode === "bestsellers") {
+      list.sort(
+        (a, b) =>
+          (b.occasions.includes("Party") ? 1 : 0) - (a.occasions.includes("Party") ? 1 : 0) ||
+          b.colors.length - a.colors.length
+      );
+    } else if (sortMode === "newest") {
+      list.reverse();
+    }
+    return list;
+  }, [searchResult.items, sizeFilter, colorFilter, sortMode]);
+
+  const activePortion = useMemo(() => {
+    const parentId = findParentPortionId(activeCategory);
+    return parentId ? WARDROBE_PORTIONS.find((p) => p.id === parentId) ?? null : null;
+  }, [activeCategory]);
 
   const activeProduct =
     selectedProductId !== null ? products.find((p) => p.id === selectedProductId) ?? null : null;
@@ -370,9 +572,6 @@ export default function PehnavaWardrobeClient({
     }
   }
   const layeredPieceCount = Object.keys(selectedLayeredSlots).length;
-  const outfitCount = (["bottom", "top", "outer"] as OutfitLayerSlot[]).filter((s) =>
-    Boolean(outfitSlots[s])
-  ).length;
 
   function handleOpenOutfitBuilder(
     seed?: Partial<Record<OutfitLayerSlot, OutfitLayerSelection>>,
@@ -395,20 +594,6 @@ export default function PehnavaWardrobeClient({
       if (prev.length < 4) return [...prev, nextItem];
       return [...prev.slice(1), nextItem];
     });
-  }
-
-  function handleForgetMe() {
-    purgeStaleShopStorage();
-    clearSavedFitPass();
-    clearClientTryOnCache();
-    setFitPass(null);
-    setOutfitSlots({});
-    setCompareItems([]);
-    setCompareExpanded(false);
-    if (authUser) {
-      void fetch("/api/auth/me", { method: "DELETE" });
-      setAuthProfile((prev) => (prev ? { ...prev, history: [] } : null));
-    }
   }
 
   function handleSyncFitPassToCloud(nextPass: SavedFitPass) {
@@ -453,27 +638,10 @@ export default function PehnavaWardrobeClient({
       .catch(() => {});
   }
 
-  const resolvedTitle =
-    activeCategory === "all"
-      ? "Complete Pehnava Wardrobe"
-      : activeCategory === "tops_shirts"
-      ? "Shirts & T-Shirts"
-      : activeCategory === "bottoms"
-      ? "Jeans, Trousers & Joggers"
-      : activeCategory === "outerwear"
-      ? "Coats, Blazers & Jackets"
-      : activeCategory === "cozy_dresses"
-      ? "Hoodies, Knits & Party Dresses"
-      : activeCategory === "bestsellers"
-      ? "Best Sellers"
-      : activeCategory === "new_arrivals"
-      ? "New Arrivals"
-      : activeCategory === "wishlist"
-      ? "Your Saved Wishlist"
-      : SIDEBAR_CATEGORIES.find((c) => c.id === activeCategory)?.label ?? "Wardrobe Collection";
+  const resolvedTitle = CATEGORY_TITLE_MAP[activeCategory] ?? "Wardrobe Collection";
 
   return (
-    <div style={{ paddingBottom: compareItems.length > 0 ? 84 : 28 }}>
+    <div style={{ paddingBottom: compareItems.length > 0 ? 88 : 36 }}>
       <Navbar
         searchQuery={searchInput}
         onSearchQueryChange={(val) => {
@@ -484,7 +652,11 @@ export default function PehnavaWardrobeClient({
           e.preventDefault();
           const trimmed = searchInput.trim();
           setAppliedSearch(trimmed);
-          if (trimmed) recordSignedInSearch(trimmed);
+          if (trimmed) {
+            setViewMode("portion");
+            setSpotlightProductId(null);
+            recordSignedInSearch(trimmed);
+          }
         }}
         onClearSearch={() => {
           setSearchInput("");
@@ -494,6 +666,8 @@ export default function PehnavaWardrobeClient({
         onSelectRecentSearch={(q) => {
           setSearchInput(q);
           setAppliedSearch(q);
+          setViewMode("portion");
+          setSpotlightProductId(null);
           recordSignedInSearch(q);
         }}
         onClearRecentSearches={clearSignedInSearches}
@@ -501,7 +675,6 @@ export default function PehnavaWardrobeClient({
         onToggleTheme={handleToggleTheme}
         cartCount={cartItems.length}
         authUser={authUser}
-        onToggleMobileSidebar={() => setMobileSidebarOpen((v) => !v)}
         onOpenAuth={() => {
           setAuthReason(null);
           setAuthModalOpen(true);
@@ -509,30 +682,42 @@ export default function PehnavaWardrobeClient({
         onOpenCart={() => setCartOpen(true)}
       />
 
-      {/* ==================== INTERACTIVE WALK-IN WOODEN WARDROBE ==================== */}
-      <section className="pn-wardrobe-showcase" aria-label="Pehnava walk-in wardrobe">
+      {/* ==================== ARCHITECTURAL PEHNAVA HANGER WARDROBE ==================== */}
+      <section
+        ref={wardrobeTopRef}
+        className="pn-wardrobe-showcase"
+        aria-label="Pehnava walk-in wardrobe"
+      >
+        {/* Top Boutique Header Bar */}
         <div className="pn-wardrobe-header">
-          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <a href="/" className="pn-wardrobe-back">
               <ArrowLeft size={14} /> Market Street
             </a>
+
+            {viewMode === "portion" && (
+              <button
+                type="button"
+                className="pn-wardrobe-back active"
+                onClick={returnToOverview}
+              >
+                <ArrowLeft size={14} /> Full Wardrobe (All 6 Portions)
+              </button>
+            )}
+
             <div>
-              <h1 className="pn-wardrobe-title">Pehnava Walk-In Wardrobe</h1>
+              <h1 className="pn-wardrobe-title">
+                {viewMode === "overview" ? "Pehnava Walk-In Wardrobe" : resolvedTitle}
+              </h1>
               <p className="pn-wardrobe-sub">
-                Browse hanging rails across all {products.length} curated pieces — click any garment to try it on, save to wishlist, or add to bag.
+                {viewMode === "overview"
+                  ? `All ${products.length} curated pieces hanging by section — click any wardrobe portion to zoom into its rail, or hover a cloth to try it on.`
+                  : `${filteredProducts.length} garment${filteredProducts.length === 1 ? "" : "s"} hanging on the rail — click a cloth to Try On, switch colour dots on the hanger, or long-press to Compare.`}
               </p>
             </div>
           </div>
 
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className={`tf-action-chip ${activeCategory === "wishlist" ? "amber" : ""}`}
-              onClick={() => setActiveCategory("wishlist")}
-            >
-              <Heart size={13} fill={wishlistIds.length > 0 ? "#b85a3a" : "none"} />
-              Wishlist ({wishlistIds.length})
-            </button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <button
               type="button"
               className="tf-action-chip"
@@ -540,210 +725,77 @@ export default function PehnavaWardrobeClient({
             >
               <Sparkles size={13} /> Style Complete Look
             </button>
-          </div>
-        </div>
-
-        <div className="pn-wardrobe-cabinet">
-          <div className="pn-wardrobe-crown">
-            <span>— Pehnava Atelier Wardrobe —</span>
-          </div>
-
-          <div className="pn-wardrobe-bays">
-            {WARDROBE_SECTIONS.map((sec) => {
-              const sectionItems = products.filter(sec.match);
-              const isSelectedBay = activeCategory === sec.id;
-              return (
-                <div
-                  key={sec.id}
-                  className={`pn-wardrobe-bay ${isSelectedBay ? "is-selected" : ""}`}
-                >
-                  <button
-                    type="button"
-                    className="pn-bay-header"
-                    onClick={() => {
-                      setActiveCategory(isSelectedBay ? "all" : sec.id);
-                      setTimeout(() => {
-                        document.getElementById("catalog-grid-section")?.scrollIntoView({ behavior: "smooth" });
-                      }, 80);
-                    }}
-                  >
-                    <strong>{sec.label} ({sectionItems.length})</strong>
-                    <span>{sec.rodNote}</span>
-                  </button>
-
-                  {/* Brass hanging rod */}
-                  <div className="pn-brass-rod" aria-hidden="true" />
-
-                  {/* Hanging garment thumbnails */}
-                  <div className="pn-hanger-row">
-                    {sectionItems.slice(0, 6).map((item) => {
-                      const wished = wishlistIds.includes(item.id);
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className="pn-hanging-item"
-                          onClick={() => {
-                            if (!canStartTryOnForItem(item.id)) return;
-                            setCustomSandbox(null);
-                            setSelectedProductId(item.id);
-                            setSelectedColorIdx(0);
-                            setFittingRoomOpen(true);
-                          }}
-                          title={`${item.displayTitle} — ₹${item.price.toLocaleString("en-IN")} (Click to Try On)`}
-                        >
-                          <span className="pn-hanger-hook" aria-hidden="true" />
-                          <span className="pn-hanger-card">
-                            <img
-                              src={item.imageUrl}
-                              alt={item.displayTitle}
-                              loading="lazy"
-                            />
-                            {wished && (
-                              <span className="pn-hanger-wish">
-                                <Heart size={10} fill="#b85a3a" color="#b85a3a" />
-                              </span>
-                            )}
-                          </span>
-                          <span className="pn-hanger-price">
-                            ₹{item.price.toLocaleString("en-IN")}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      <div className="tf-shell" id="catalog-grid-section">
-        <Sidebar
-          openMobile={mobileSidebarOpen}
-          onCloseMobile={() => setMobileSidebarOpen(false)}
-          products={products}
-          activeCategory={activeCategory}
-          onCategoryChange={setActiveCategory}
-          compareCount={compareItems.length}
-          compareMode={compareMode}
-          outfitCount={outfitCount}
-          hasSavedFitPass={Boolean(fitPass)}
-          credits={credits}
-          liveCreditsRemaining={liveCreditsRemaining}
-          authUser={authUser}
-          guestQuota={guestQuota}
-          onOpenJudgeSandbox={() => {
-            if (!canStartTryOnForItem("custom:outfit")) return;
-            setJudgeModalOpen(true);
-          }}
-          onOpenOutfitBuilder={() => handleOpenOutfitBuilder()}
-          onOpenCompare={() => {
-            if (!requireSignInForCompare()) return;
-            if (compareItems.length >= 2) {
-              setCompareExpanded(true);
-              setCompareMode(false);
-              setTimeout(() => {
-                document.getElementById("inline-compare-section")?.scrollIntoView({ behavior: "smooth" });
-              }, 60);
-            } else {
-              setCompareMode((v) => !v);
-            }
-          }}
-          onOpenInsights={() => setInsightsOpen(true)}
-          onForgetMe={handleForgetMe}
-        />
-
-        <main className="tf-main-content">
-          {appliedSearch && (
-            <div
-              style={{
-                background: "var(--surface)",
-                border: "1px solid var(--border)",
-                borderRadius: 12,
-                padding: "10px 14px",
-                marginBottom: 18,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 10,
-                flexWrap: "wrap",
+            <button
+              type="button"
+              className="tf-action-chip"
+              onClick={() => {
+                if (!canStartTryOnForItem("custom:outfit")) return;
+                setJudgeModalOpen(true);
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.82rem" }}>
-                <Sparkles size={15} color="var(--ink)" />
-                <span>
-                  Showing <strong>{filteredProducts.length}</strong> result
-                  {filteredProducts.length === 1 ? "" : "s"} for <strong>“{appliedSearch}”</strong>
-                </span>
-              </div>
-              <button
-                type="button"
-                className="tf-action-chip"
-                onClick={() => {
-                  setSearchInput("");
-                  setAppliedSearch("");
-                }}
-              >
-                <X size={13} /> Clear Search
-              </button>
-            </div>
-          )}
+              <Upload size={13} /> Try Custom Outfit
+            </button>
+            <button
+              type="button"
+              className={`tf-action-chip ${activeCategory === "wishlist" ? "amber" : ""}`}
+              onClick={() => openPortion("wishlist")}
+            >
+              <Heart size={13} fill={wishlistIds.length > 0 ? "#b85a3a" : "none"} />
+              Wishlist ({wishlistIds.length})
+            </button>
+          </div>
+        </div>
 
-          {compareExpanded && compareItems.length >= 2 && (
-            <div id="inline-compare-section" style={{ marginBottom: 20 }}>
-              <InlineCompareSection
-                products={products}
-                compareItems={compareItems}
-                fitPass={fitPass}
-                onRemoveCompareKey={(k) =>
-                  setCompareItems((prev) => prev.filter((item) => item.key !== k))
-                }
-                onAddCompareSelection={(sel) =>
-                  setCompareItems((prev) =>
-                    prev.some((x) => x.key === sel.key)
-                      ? prev
-                      : prev.length < 4
-                      ? [...prev, sel]
-                      : [...prev.slice(1), sel]
-                  )
-                }
-                onReplaceCompareSelection={(idx, nextSel) =>
-                  setCompareItems((prev) => prev.map((x, i) => (i === idx ? nextSel : x)))
-                }
-                onClearCompare={() => {
-                  setCompareItems([]);
-                  setCompareExpanded(false);
-                }}
-                onCloseCompare={() => setCompareExpanded(false)}
-                onOpenFittingRoom={(prod, cIdx = 0) => {
-                  if (!canStartTryOnForItem(prod.id)) return;
-                  setCustomSandbox(null);
-                  setSelectedProductId(prod.id);
-                  setSelectedColorIdx(cIdx);
-                  setFittingRoomOpen(true);
-                }}
-                onRequireAuth={() => {
-                  requireSignInForCompare();
-                }}
-                onRequirePhoto={() => {
-                  setCustomSandbox(null);
-                  setFittingRoomOpen(true);
-                }}
-              />
+        {/* Active Search Pill Strip */}
+        {appliedSearch && (
+          <div className="pn-wardrobe-search-strip">
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.84rem" }}>
+              <Sparkles size={15} />
+              <span>
+                Showing <strong>{filteredProducts.length}</strong> hanger result
+                {filteredProducts.length === 1 ? "" : "s"} for <strong>“{appliedSearch}”</strong>
+              </span>
             </div>
-          )}
+            <button
+              type="button"
+              className="tf-action-chip"
+              onClick={() => {
+                setSearchInput("");
+                setAppliedSearch("");
+              }}
+            >
+              <X size={13} /> Clear Search
+            </button>
+          </div>
+        )}
 
-          {filteredProducts.length > 0 ? (
-            <ProductGrid
-              products={filteredProducts}
-              categoryTitle={resolvedTitle}
-              compareKeys={compareKeys}
-              compareMode={compareMode}
-              wishlistIds={wishlistIds}
-              onToggleWishlist={handleToggleWishlist}
-              onQuickAddToCart={handleQuickAddToCart}
+        {/* Inline Side-by-Side Compare (when expanded) */}
+        {compareExpanded && compareItems.length >= 2 && (
+          <div id="inline-compare-section" style={{ marginBottom: 18 }}>
+            <InlineCompareSection
+              products={products}
+              compareItems={compareItems}
+              fitPass={fitPass}
+              onRemoveCompareKey={(k) =>
+                setCompareItems((prev) => prev.filter((item) => item.key !== k))
+              }
+              onAddCompareSelection={(sel) =>
+                setCompareItems((prev) =>
+                  prev.some((x) => x.key === sel.key)
+                    ? prev
+                    : prev.length < 4
+                    ? [...prev, sel]
+                    : [...prev.slice(1), sel]
+                )
+              }
+              onReplaceCompareSelection={(idx, nextSel) =>
+                setCompareItems((prev) => prev.map((x, i) => (i === idx ? nextSel : x)))
+              }
+              onClearCompare={() => {
+                setCompareItems([]);
+                setCompareExpanded(false);
+              }}
+              onCloseCompare={() => setCompareExpanded(false)}
               onOpenFittingRoom={(prod, cIdx = 0) => {
                 if (!canStartTryOnForItem(prod.id)) return;
                 setCustomSandbox(null);
@@ -751,28 +803,286 @@ export default function PehnavaWardrobeClient({
                 setSelectedColorIdx(cIdx);
                 setFittingRoomOpen(true);
               }}
-              onToggleCompare={handleToggleCompare}
-              onToggleCompareMode={() => setCompareMode((v) => !v)}
-              onOpenOutfitBuilder={() => handleOpenOutfitBuilder()}
-            />
-          ) : (
-            <div
-              style={{
-                padding: "60px 20px",
-                textAlign: "center",
-                color: "var(--muted)",
-                background: "var(--surface)",
-                border: "1px solid var(--border)",
-                borderRadius: 16,
+              onRequireAuth={() => {
+                requireSignInForCompare();
               }}
-            >
-              No outfits matched {appliedSearch ? `“${appliedSearch}”` : "this selection"}. Try another rack or clear filters.
-            </div>
-          )}
-        </main>
-      </div>
+              onRequirePhoto={() => {
+                setCustomSandbox(null);
+                setFittingRoomOpen(true);
+              }}
+            />
+          </div>
+        )}
 
-      {/* Floating Multi-Select Compare Tray */}
+        {/* ==================== MODE 1: FULL 6-PORTION WOODEN WARDROBE OVERVIEW ==================== */}
+        {viewMode === "overview" ? (
+          <div className="pn-closet-overview-cabinet">
+            <div className="pn-wardrobe-crown">
+              <span>— Pehnava Atelier Wardrobe • Select a Portion to Step Inside —</span>
+            </div>
+
+            <div className="pn-closet-overview-grid">
+              {WARDROBE_PORTIONS.map((portion) => {
+                const sectionItems = products.filter(portion.match);
+                return (
+                  <div key={portion.id} className="pn-overview-portion">
+                    {/* Clickable Wooden Valance Header -> Zooms into this portion */}
+                    <button
+                      type="button"
+                      className="pn-overview-portion-head"
+                      onClick={() => openPortion(portion.id)}
+                    >
+                      <div className="pn-overview-portion-titles">
+                        <strong>
+                          {portion.label} ({sectionItems.length})
+                        </strong>
+                        <span>{portion.subtitle}</span>
+                      </div>
+                      <span className="pn-open-portion-pill">
+                        Open Portion <ArrowRight size={13} />
+                      </span>
+                    </button>
+
+                    {/* Backlit Ivory-Linen Alcove with Continuous Brushed-Brass Rod */}
+                    <div className="pn-bay-alcove">
+                      <div className="pn-brass-rod continuous" aria-hidden="true" />
+
+                      <button
+                        type="button"
+                        className="pn-rail-scroll-btn left"
+                        aria-label={`Scroll ${portion.label} left`}
+                        onClick={() => scrollOverviewRail(portion.id, -1)}
+                      >
+                        <ChevronLeft size={15} />
+                      </button>
+
+                      <div
+                        className="pn-hanger-scroll-track"
+                        ref={(el) => {
+                          railRefs.current[portion.id] = el;
+                        }}
+                      >
+                        {sectionItems.map((item) => (
+                          <WardrobeHangerItem
+                            key={item.id}
+                            product={item}
+                            variant="compact"
+                            compareKeys={compareKeys}
+                            wishlistIds={wishlistIds}
+                            onToggleWishlist={handleToggleWishlist}
+                            onQuickAddToCart={handleQuickAddToCart}
+                            onOpenFittingRoom={(prod, cIdx) => {
+                              if (!canStartTryOnForItem(prod.id)) return;
+                              setCustomSandbox(null);
+                              setSelectedProductId(prod.id);
+                              setSelectedColorIdx(cIdx);
+                              setFittingRoomOpen(true);
+                            }}
+                            onToggleCompare={handleToggleCompare}
+                            onCompactClick={(clickedProd) => openPortion(portion.id, clickedProd.id)}
+                          />
+                        ))}
+                      </div>
+
+                      <button
+                        type="button"
+                        className="pn-rail-scroll-btn right"
+                        aria-label={`Scroll ${portion.label} right`}
+                        onClick={() => scrollOverviewRail(portion.id, 1)}
+                      >
+                        <ChevronRight size={15} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          /* ==================== MODE 2: ZOOMED-IN PORTION WITH EVERY CLOTH ON FULL HANGER ==================== */
+          <div className="pn-portion-stage">
+            {/* Warm Walnut Architectural Valance: Quick Portion Switcher + Filters */}
+            <div className="pn-portion-valance">
+              <div className="pn-portion-tabs" role="tablist" aria-label="Wardrobe portions">
+                <button
+                  type="button"
+                  className="pn-portion-tab"
+                  onClick={returnToOverview}
+                >
+                  All Portions
+                </button>
+                <button
+                  type="button"
+                  className={`pn-portion-tab ${activeCategory === "all" ? "active" : ""}`}
+                  onClick={() => openPortion("all")}
+                >
+                  All ({products.length})
+                </button>
+                {WARDROBE_PORTIONS.map((p) => {
+                  const count = products.filter(p.match).length;
+                  const isActive = activePortion?.id === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className={`pn-portion-tab ${isActive ? "active" : ""}`}
+                      onClick={() => openPortion(p.id)}
+                    >
+                      {p.label.split("&")[0].trim()} ({count})
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  className={`pn-portion-tab ${activeCategory === "bestsellers" ? "active" : ""}`}
+                  onClick={() => openPortion("bestsellers")}
+                >
+                  Best Sellers
+                </button>
+                <button
+                  type="button"
+                  className={`pn-portion-tab ${activeCategory === "party" ? "active" : ""}`}
+                  onClick={() => openPortion("party")}
+                >
+                  Party Edit
+                </button>
+              </div>
+
+              {/* Sub-Rack Tabs + Sort / Size / Colour Controls */}
+              <div className="pn-portion-controls-row">
+                {activePortion?.subTabs && (
+                  <div className="pn-subtabs">
+                    {activePortion.subTabs.map((sub) => (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        className={`pn-subtab-btn ${activeCategory === sub.id ? "active" : ""}`}
+                        onClick={() => openPortion(sub.id)}
+                      >
+                        {sub.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="pn-portion-filters">
+                  <label className="pn-valance-select-wrap">
+                    <span>Sort:</span>
+                    <select
+                      value={sortMode}
+                      onChange={(e) => setSortMode(e.target.value as SortMode)}
+                    >
+                      <option value="featured">Featured</option>
+                      <option value="price_asc">Price: Low → High</option>
+                      <option value="price_desc">Price: High → Low</option>
+                      <option value="bestsellers">Best Sellers</option>
+                      <option value="newest">Newest Arrivals</option>
+                    </select>
+                  </label>
+
+                  <label className="pn-valance-select-wrap">
+                    <span>Size:</span>
+                    <select
+                      value={sizeFilter}
+                      onChange={(e) => setSizeFilter(e.target.value as SizeCode | "ALL")}
+                    >
+                      <option value="ALL">All Sizes</option>
+                      {SIZE_ORDER.map((sz) => (
+                        <option key={sz} value={sz}>
+                          {sz} (In Stock)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="pn-valance-select-wrap">
+                    <span>Colour:</span>
+                    <select
+                      value={colorFilter}
+                      onChange={(e) => setColorFilter(e.target.value)}
+                    >
+                      <option value="ALL">All Colours</option>
+                      {availableColors.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {(sortMode !== "featured" || sizeFilter !== "ALL" || colorFilter !== "ALL") && (
+                    <button
+                      type="button"
+                      className="pn-valance-reset-btn"
+                      onClick={() => {
+                        setSortMode("featured");
+                        setSizeFilter("ALL");
+                        setColorFilter("ALL");
+                      }}
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Warm Ivory Backlit Closet Wall with Continuous Wall-to-Wall Hanging Brass Rails */}
+            <div className="pn-portion-alcove">
+              {filteredProducts.length > 0 ? (
+                <div className="pn-portion-rail-grid">
+                  {filteredProducts.map((product) => (
+                    <WardrobeHangerItem
+                      key={product.id}
+                      product={product}
+                      variant="full"
+                      spotlighted={spotlightProductId === product.id}
+                      compareKeys={compareKeys}
+                      wishlistIds={wishlistIds}
+                      onToggleWishlist={handleToggleWishlist}
+                      onQuickAddToCart={handleQuickAddToCart}
+                      onOpenFittingRoom={(prod, cIdx) => {
+                        if (!canStartTryOnForItem(prod.id)) return;
+                        setCustomSandbox(null);
+                        setSelectedProductId(prod.id);
+                        setSelectedColorIdx(cIdx);
+                        setFittingRoomOpen(true);
+                      }}
+                      onToggleCompare={handleToggleCompare}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="pn-portion-empty">
+                  <p>
+                    No hanging pieces matched {appliedSearch ? `“${appliedSearch}”` : "those filters"} in this portion.
+                  </p>
+                  <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap", marginTop: 12 }}>
+                    <button
+                      type="button"
+                      className="tf-action-chip"
+                      onClick={() => {
+                        setSizeFilter("ALL");
+                        setColorFilter("ALL");
+                        setSortMode("featured");
+                        setAppliedSearch("");
+                        setSearchInput("");
+                      }}
+                    >
+                      Clear Filters
+                    </button>
+                    <button type="button" className="tf-action-chip" onClick={returnToOverview}>
+                      Back to Full Wardrobe
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Floating Multi-Select Compare & Layer Tray */}
       {compareItems.length > 0 && !fittingRoomOpen && (
         <div
           role="region"
@@ -827,7 +1137,12 @@ export default function PehnavaWardrobeClient({
                     type="button"
                     aria-label={`Remove ${p.displayTitle}`}
                     onClick={() => handleToggleCompare(sel.productId, sel.colorIdx)}
-                    style={{ border: "none", background: "transparent", color: "var(--accent-contrast)", display: "inline-flex" }}
+                    style={{
+                      border: "none",
+                      background: "transparent",
+                      color: "var(--accent-contrast)",
+                      display: "inline-flex",
+                    }}
                   >
                     <X size={13} />
                   </button>
@@ -857,10 +1172,7 @@ export default function PehnavaWardrobeClient({
             {layeredPieceCount >= 2 && (
               <button
                 type="button"
-                onClick={() => {
-                  setCompareMode(false);
-                  handleOpenOutfitBuilder(selectedLayeredSlots, true);
-                }}
+                onClick={() => handleOpenOutfitBuilder(selectedLayeredSlots, true)}
                 style={{
                   border: "none",
                   background: "var(--emerald-soft)",
@@ -883,9 +1195,10 @@ export default function PehnavaWardrobeClient({
                 onClick={() => {
                   if (!requireSignInForCompare()) return;
                   setCompareExpanded(true);
-                  setCompareMode(false);
                   setTimeout(() => {
-                    document.getElementById("inline-compare-section")?.scrollIntoView({ behavior: "smooth" });
+                    document
+                      .getElementById("inline-compare-section")
+                      ?.scrollIntoView({ behavior: "smooth" });
                   }, 60);
                 }}
                 style={{

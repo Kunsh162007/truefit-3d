@@ -1031,11 +1031,11 @@
   }
 }
 
-/* ==================== WALK-IN WOODEN WARDROBE (/wardrobe) ==================== */
+/* ==================== WALK-IN WOODEN HANGER WARDROBE (/wardrobe) ==================== */
 .pn-wardrobe-showcase {
-  max-width: 1440px;
+  max-width: 1460px;
   margin: 0 auto;
-  padding: 18px 24px 6px 24px;
+  padding: 18px 24px 12px 24px;
 }
 
 .pn-wardrobe-header {
@@ -1059,16 +1059,22 @@
   font-size: 0.78rem;
   font-weight: 700;
   text-decoration: none;
-  transition: background 0.14s ease;
+  transition: background 0.14s ease, border-color 0.14s ease;
 }
 
 .pn-wardrobe-back:hover {
   background: var(--chip-bg);
 }
 
+.pn-wardrobe-back.active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: var(--accent);
+}
+
 .pn-wardrobe-title {
   font-family: var(--font-pehnava-serif), Georgia, serif;
-  font-size: clamp(1.5rem, 2.4vw, 2.05rem);
+  font-size: clamp(1.55rem, 2.5vw, 2.15rem);
   font-weight: 700;
   color: var(--ink);
   line-height: 1.08;
@@ -1080,162 +1086,694 @@
   margin-top: 2px;
 }
 
-.pn-wardrobe-cabinet {
-  background: linear-gradient(180deg, #3c2416 0%, #2a180e 100%);
-  border: 3px solid #6a4429;
-  border-radius: 20px;
-  padding: 12px 14px 16px 14px;
+.pn-wardrobe-search-strip {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 9px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Mode 1: Full 6-Portion Carved Walnut Cabinet */
+.pn-closet-overview-cabinet {
+  background: linear-gradient(180deg, #3c2416 0%, #26160c 100%);
+  border: 3px solid #6f472b;
+  border-radius: 22px;
+  padding: 14px 16px 18px 16px;
   box-shadow:
-    0 20px 44px rgba(32, 18, 10, 0.28),
-    inset 0 2px 24px rgba(255, 210, 140, 0.14);
+    0 24px 52px rgba(28, 16, 8, 0.34),
+    inset 0 2px 26px rgba(255, 214, 145, 0.12);
 }
 
 .pn-wardrobe-crown {
   text-align: center;
-  padding-bottom: 10px;
-  margin-bottom: 10px;
+  padding-bottom: 11px;
+  margin-bottom: 14px;
   border-bottom: 1px solid rgba(214, 174, 104, 0.35);
   font-family: var(--font-pehnava-serif), Georgia, serif;
-  font-size: 1.12rem;
+  font-size: 1.15rem;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  color: #f3d7a4;
+  letter-spacing: 0.08em;
+  color: #f4d9a8;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
 }
 
-.pn-wardrobe-bays {
+.pn-closet-overview-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 14px;
 }
 
-.pn-wardrobe-bay {
-  background: radial-gradient(ellipse at 50% 0%, rgba(255, 214, 142, 0.2) 0%, rgba(36, 22, 13, 0.92) 72%);
-  border: 1.5px solid rgba(201, 162, 91, 0.32);
-  border-radius: 14px;
-  padding: 10px 10px 12px 10px;
-  position: relative;
+.pn-overview-portion {
+  background: #2f1b10;
+  border: 1.5px solid rgba(214, 174, 104, 0.35);
+  border-radius: 16px;
   overflow: hidden;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.32);
+  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.pn-wardrobe-bay.is-selected,
-.pn-wardrobe-bay:hover {
-  border-color: rgba(235, 198, 128, 0.85);
-  box-shadow: 0 0 24px rgba(235, 190, 112, 0.24);
+.pn-overview-portion:hover {
+  border-color: rgba(242, 206, 138, 0.85);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.45), 0 0 22px rgba(235, 190, 112, 0.18);
 }
 
-.pn-bay-header {
+.pn-overview-portion-head {
   width: 100%;
   border: none;
-  background: transparent;
-  color: #fff3de;
+  background: linear-gradient(180deg, #4b2d1b 0%, #372013 100%);
+  color: #fff4e0;
+  padding: 11px 14px;
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  padding: 0 2px 8px 2px;
+  gap: 10px;
   text-align: left;
-  cursor: pointer;
+  border-bottom: 1px solid rgba(214, 174, 104, 0.28);
 }
 
-.pn-bay-header strong {
-  font-size: 0.86rem;
+.pn-overview-portion-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pn-overview-portion-titles strong {
+  font-size: 0.92rem;
   font-weight: 800;
-  color: #f9dfb0;
+  color: #fae0b0;
 }
 
-.pn-bay-header span {
-  font-size: 0.7rem;
-  color: rgba(246, 225, 190, 0.78);
+.pn-overview-portion-titles span {
+  font-size: 0.72rem;
+  color: rgba(248, 228, 196, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pn-open-portion-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(184, 90, 58, 0.92);
+  border: 1px solid rgba(245, 206, 148, 0.45);
+  color: #fff9ef;
+  font-size: 0.72rem;
+  font-weight: 700;
+  transition: background 0.16s ease;
+}
+
+.pn-overview-portion-head:hover .pn-open-portion-pill {
+  background: #b85a3a;
+}
+
+/* Warm backlit ivory-linen alcove (keeps mix-blend-mode: multiply crisp in light & dark themes) */
+.pn-bay-alcove {
+  position: relative;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 248, 232, 1) 0%, #f5ece0 62%, #e6d6c1 100%);
+  padding: 12px 10px 10px 10px;
+  box-shadow: inset 0 12px 24px rgba(42, 24, 12, 0.22);
 }
 
 .pn-brass-rod {
-  height: 5px;
+  height: 7px;
   border-radius: 99px;
-  background: linear-gradient(180deg, #f3d79d 0%, #b88a44 55%, #75531f 100%);
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
-  margin-bottom: 4px;
+  background: linear-gradient(180deg, #fae2ad 0%, #c59648 52%, #6e4e1c 100%);
+  box-shadow: 0 3px 8px rgba(42, 24, 12, 0.36);
 }
 
-.pn-hanger-row {
+.pn-brass-rod.continuous {
+  position: relative;
+  z-index: 1;
+  margin: 0 4px;
+}
+
+.pn-rail-scroll-btn {
+  position: absolute;
+  top: 46%;
+  transform: translateY(-50%);
+  z-index: 8;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid rgba(90, 52, 28, 0.35);
+  background: rgba(255, 249, 239, 0.92);
+  color: #3a2418;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(24, 14, 9, 0.22);
+}
+
+.pn-rail-scroll-btn.left { left: 6px; }
+.pn-rail-scroll-btn.right { right: 6px; }
+
+.pn-hanger-scroll-track {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   overflow-x: auto;
-  padding: 4px 2px 4px 2px;
+  padding: 0 24px 4px 24px;
+  margin-top: -5px;
+  position: relative;
+  z-index: 2;
+  scrollbar-width: thin;
 }
 
-.pn-hanging-item {
-  border: none;
-  background: transparent;
-  padding: 0;
-  width: 86px;
+.pn-compact-hanger-wrap {
+  width: 104px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
+  position: relative;
+}
+
+.pn-compact-tryon-pill {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.92);
+  opacity: 0;
+  z-index: 6;
+  border: 1px solid rgba(255, 242, 220, 0.5);
+  background: rgba(184, 90, 58, 0.94);
+  color: #fff;
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.32);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.pn-compact-hanger-wrap:hover .pn-compact-tryon-pill,
+.pn-compact-hanger-wrap:focus-within .pn-compact-tryon-pill {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.pn-compact-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  width: 100%;
+  gap: 1px;
+}
+
+.pn-compact-name {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #2f1d13;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pn-compact-price {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #8c3d22;
+}
+
+/* ==================== MODE 2: ZOOMED PORTION FULL HANGING RAIL ==================== */
+.pn-portion-stage {
+  background: linear-gradient(180deg, #3c2416 0%, #2a180e 100%);
+  border: 3px solid #6f472b;
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: 0 24px 56px rgba(24, 14, 9, 0.32);
+  animation: pnPortionZoomIn 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pn-portion-valance {
+  background: linear-gradient(180deg, #4b2d1b 0%, #372013 100%);
+  padding: 14px 16px 12px 16px;
+  border-bottom: 2px solid rgba(214, 174, 104, 0.36);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pn-portion-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pn-portion-tab {
+  border: 1px solid rgba(214, 174, 104, 0.34);
+  background: rgba(24, 14, 9, 0.45);
+  color: #f7e6c9;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.pn-portion-tab:hover {
+  background: rgba(214, 174, 104, 0.22);
+}
+
+.pn-portion-tab.active {
+  background: #f3d7a0;
+  border-color: #fff0cf;
+  color: #26150b;
+}
+
+.pn-portion-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pn-subtabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pn-subtab-btn {
+  border: 1px solid rgba(255, 232, 198, 0.28);
+  background: transparent;
+  color: rgba(255, 239, 214, 0.86);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.pn-subtab-btn.active {
+  background: #b85a3a;
+  border-color: #d98866;
+  color: #fff;
+}
+
+.pn-portion-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.pn-valance-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: #f3d9a8;
+}
+
+.pn-valance-select-wrap select {
+  background: #23140c;
+  color: #fff4e1;
+  border: 1px solid rgba(214, 174, 104, 0.42);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.pn-valance-reset-btn {
+  border: 1px solid rgba(244, 216, 166, 0.45);
+  background: rgba(184, 90, 58, 0.85);
+  color: #fff;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.pn-portion-alcove {
+  background:
+    radial-gradient(ellipse at 50% 0%, #fffdf8 0%, #f5ece0 55%, #e8d9c5 100%);
+  padding: 20px 18px 28px 18px;
+  box-shadow: inset 0 14px 30px rgba(34, 19, 10, 0.22);
+}
+
+/* Continuous Wall-to-Wall Hanging Rail Grid */
+.pn-portion-rail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(226px, 1fr));
+  column-gap: 0;
+  row-gap: 28px;
+}
+
+.pn-rail-slot {
+  position: relative;
+  padding: 0 10px 4px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   transition: transform 0.16s ease;
 }
 
-.pn-hanging-item:hover {
-  transform: translateY(-3px) scale(1.03);
-}
-
-.pn-hanger-hook {
-  width: 12px;
-  height: 9px;
-  border-top: 2px solid #d9b676;
-  border-left: 2px solid #d9b676;
-  border-right: 2px solid #d9b676;
-  border-radius: 8px 8px 0 0;
-  margin-bottom: -4px;
-}
-
-.pn-hanger-card {
-  position: relative;
-  width: 82px;
-  height: 102px;
-  border-radius: 9px;
-  overflow: hidden;
-  border: 1.5px solid rgba(233, 193, 122, 0.35);
-  background: #241710;
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
-  display: block;
-}
-
-.pn-hanger-card img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.pn-hanger-wish {
+/* Unbroken continuous cylindrical brass hanging rod spanning the entire row */
+.pn-rail-slot::before {
+  content: "";
   position: absolute;
   top: 4px;
-  right: 4px;
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  background: rgba(255, 248, 236, 0.92);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  left: 0;
+  right: 0;
+  height: 8px;
+  background: linear-gradient(180deg, #fae2ad 0%, #c59648 52%, #6e4e1c 100%);
+  box-shadow: 0 3px 9px rgba(34, 18, 9, 0.34);
+  z-index: 1;
 }
 
-.pn-hanger-price {
-  font-size: 0.7rem;
+.pn-rail-slot.is-selected {
+  background: rgba(184, 90, 58, 0.08);
+  border-radius: 14px;
+}
+
+.pn-rail-slot.is-spotlighted {
+  animation: pnSpotlightPulse 1.8s ease 2;
+}
+
+.pn-full-hanger-stage {
+  position: relative;
+  padding-top: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.pn-slot-badges {
+  position: absolute;
+  top: 16px;
+  left: 4px;
+  right: 4px;
+  z-index: 6;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.pn-slot-badge {
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.pn-slot-badge.warm {
+  background: #3a2418;
+  color: #fff5e5;
+}
+
+.pn-slot-badge.gold {
+  background: #6c461f;
+  color: #fde6b4;
+}
+
+.pn-slot-badge.amber {
+  background: #f6ebd6;
+  color: #734f1a;
+  border: 1px solid #dfcaa0;
+}
+
+.pn-slot-badge.selected {
+  background: #b85a3a;
+  color: #fff;
+}
+
+/* Sculpted Hanger + Cutout Garment Swing Physics */
+.pn-hanger-assembly {
+  border: none;
+  background: transparent;
+  padding: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  z-index: 2;
+  transform-origin: 50% 4px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 0.2s ease;
+}
+
+.pn-hanger-assembly.is-pressing {
+  transform: scale(0.97);
+}
+
+.pn-hanger-assembly:hover,
+.pn-hanger-assembly:focus-visible {
+  animation: pnHangerSwing 0.9s ease-in-out forwards;
+}
+
+.pn-hanger-svg {
+  width: 128px;
+  height: auto;
+  display: block;
+  position: relative;
+  z-index: 3;
+  filter: drop-shadow(0 3px 4px rgba(34, 18, 8, 0.28));
+}
+
+.pn-hanger-svg.is-compact {
+  width: 68px;
+}
+
+.pn-garment-cutout {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  position: relative;
+  z-index: 2;
+  margin-top: -12px;
+}
+
+.pn-garment-cutout.is-bottom {
+  margin-top: -6px;
+}
+
+.pn-garment-cutout.is-compact {
+  height: 112px;
+  margin-top: -7px;
+}
+
+.pn-garment-cutout.is-compact.is-bottom {
+  margin-top: -3px;
+}
+
+.pn-garment-cutout.is-full {
+  height: 244px;
+}
+
+.pn-garment-cutout img {
+  width: auto;
+  max-width: 92%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+  mix-blend-mode: multiply;
+  filter: drop-shadow(0 12px 16px rgba(42, 24, 12, 0.16));
+  transition: transform 0.2s ease;
+}
+
+.pn-hanger-assembly:hover .pn-garment-cutout img {
+  transform: scale(1.03);
+}
+
+/* Boutique Hang-Tag Below Hanger */
+.pn-hang-tag {
+  margin-top: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 8px 20px rgba(36, 20, 10, 0.08);
+  flex: 1;
+}
+
+.pn-hang-tag-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pn-hang-tag-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.86rem;
   font-weight: 700;
-  color: #f6e0b8;
+  color: var(--ink);
+  text-decoration: none;
+  line-height: 1.25;
+}
+
+.pn-hang-tag-title:hover {
+  color: #b85a3a;
+}
+
+.pn-hang-ext-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.pn-hang-tag-price-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.pn-hang-price {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.pn-hang-stock {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.pn-hang-sizes {
+  display: flex;
+  gap: 4px;
+}
+
+.pn-hang-size-pill {
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  color: var(--ink-soft);
+  background: var(--surface-elevated);
+}
+
+.pn-hang-size-pill.oos {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.pn-hang-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pn-swatch-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pn-swatch-dot {
+  width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  padding: 0;
+}
+
+.pn-swatch-dot.active {
+  border: 2px solid var(--ink);
+  outline: 2px solid var(--surface);
+  outline-offset: -3px;
+}
+
+.pn-swatch-name {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.pn-hang-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 2px;
+}
+
+.pn-portion-empty {
+  text-align: center;
+  padding: 56px 16px;
+  color: #4e392d;
+  font-weight: 600;
+}
+
+@keyframes pnHangerSwing {
+  0% { transform: rotate(0deg); }
+  28% { transform: rotate(-1.9deg); }
+  62% { transform: rotate(1.1deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes pnPortionZoomIn {
+  from { opacity: 0.6; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes pnSpotlightPulse {
+  0%, 100% { box-shadow: none; }
+  50% { box-shadow: 0 0 0 3px #b85a3a; border-radius: 14px; }
 }
 
 @media (max-width: 960px) {
-  .pn-wardrobe-bays {
+  .pn-closet-overview-grid {
     grid-template-columns: 1fr;
   }
   .pn-wardrobe-showcase {
     padding: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .pn-portion-rail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 20px;
+  }
+  .pn-garment-cutout.is-full {
+    height: 186px;
+  }
+  .pn-hanger-svg {
+    width: 102px;
+  }
+  .pn-portion-alcove {
+    padding: 14px 8px 22px 8px;
   }
 }
 
@@ -1245,7 +1783,10 @@
   .pn-wire-path,
   .pn-dust-motes span,
   .pn-dot-pulse,
-  .pn-walkthrough-bloom {
+  .pn-walkthrough-bloom,
+  .pn-hanger-assembly,
+  .pn-portion-stage,
+  .pn-rail-slot.is-spotlighted {
     animation: none !important;
   }
   .pn-shutter-curtain,
