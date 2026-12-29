@@ -199,14 +199,7 @@ export default function InlineCompareSection({
     <section
       id="inline-compare-section"
       aria-label="Multi-outfit and multi-color comparison"
-      style={{
-        background: "var(--surface)",
-        border: "1px solid var(--border)",
-        borderRadius: 20,
-        padding: 22,
-        marginBottom: 28,
-        boxShadow: "0 10px 28px var(--shadow-soft)",
-      }}
+      className="tf-inline-compare"
     >
       <div
         style={{
@@ -345,7 +338,7 @@ export default function InlineCompareSection({
         </div>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(255px, 1fr))", gap: 16 }}>
+      <div className="tf-inline-compare-grid">
         {selectedEntries.map(({ sel, product: base }, idx) => {
           const colorIdx = sel.colorIdx < base.colors.length ? sel.colorIdx : 0;
           const size = sizeByKey[sel.key] ?? "M";

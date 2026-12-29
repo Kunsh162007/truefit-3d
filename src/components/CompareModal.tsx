@@ -150,7 +150,7 @@ export default function CompareModal({
           </button>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 14 }}>
+        <div className="tf-compare-modal-grid" style={{ marginBottom: 14 }}>
           {[
             { label: "Look A", item: itemA, state: lookA },
             { label: "Look B", item: itemB, state: lookB },

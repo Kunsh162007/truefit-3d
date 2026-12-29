@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Inter, Plus_Jakarta_Sans } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
@@ -22,6 +22,13 @@ const cormorant = Cormorant_Garamond({
   variable: "--font-pehnava-serif",
   display: "swap",
 });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#241812",
+};
 
 export const metadata: Metadata = {
   title: "Pehnava — Wear Your Vibe | 3D Indian Market & Virtual Try-On",

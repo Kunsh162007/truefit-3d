@@ -217,8 +217,8 @@ export default function ProductDetailSection({
             }}
             style={
               isComparing
-                ? { outline: "2px solid var(--ink)", outlineOffset: -2, cursor: "pointer" }
-                : { cursor: "pointer" }
+                ? { outline: "2px solid var(--ink)", outlineOffset: -2, cursor: "pointer", touchAction: "pan-y" }
+                : { cursor: "pointer", touchAction: "pan-y" }
             }
           >
             <img
@@ -378,7 +378,7 @@ export default function ProductDetailSection({
             </div>
             <h1
               className="font-display"
-              style={{ fontSize: "1.6rem", fontWeight: 800, color: "var(--ink)", lineHeight: 1.2 }}
+              style={{ fontSize: "clamp(1.22rem, 4.5vw, 1.6rem)", fontWeight: 800, color: "var(--ink)", lineHeight: 1.2 }}
             >
               {product.displayTitle}
             </h1>
@@ -542,6 +542,8 @@ export default function ProductDetailSection({
             style={{
               display: "flex",
               justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: 4,
               fontSize: "0.78rem",
               marginBottom: 6,
             }}
@@ -715,7 +717,7 @@ export default function ProductDetailSection({
             <button
               type="button"
               className="tf-primary-indigo-btn"
-              style={{ flex: 2, minWidth: 185 }}
+              style={{ flex: "1 1 160px", width: "auto" }}
               disabled={!activeSpec.inStock}
               onClick={() => onAddToCart(selectedSize, selectedColorIdx)}
             >
@@ -727,11 +729,7 @@ export default function ProductDetailSection({
           <button
             type="button"
             className={onAddToCart ? "tf-dark-cta-btn" : "tf-primary-indigo-btn"}
-            style={
-              onAddToCart
-                ? { flex: 1, width: "auto", minWidth: 170 }
-                : { flex: 2, minWidth: 200 }
-            }
+            style={{ flex: "1 1 160px", width: "auto" }}
             onMouseEnter={() => prewarmVisionModels()}
             onClick={() => onOpenFittingRoom(product, selectedColorIdx)}
           >
@@ -749,6 +747,7 @@ export default function ProductDetailSection({
                 onOpenOutfitBuilder();
               }}
               style={{
+                flex: "1 1 160px",
                 border: isInOutfit ? "1.5px solid var(--emerald-border)" : "1.5px solid var(--border)",
                 background: isInOutfit ? "var(--emerald-soft)" : "var(--surface)",
                 color: isInOutfit ? "var(--emerald-ink)" : "var(--ink)",
@@ -773,6 +772,7 @@ export default function ProductDetailSection({
               onClick={() => onOpenCompareSection(product.id, selectedColorIdx)}
               className="tf-dark-cta-btn"
               style={{
+                flex: "1 1 160px",
                 width: "auto",
                 borderRadius: 12,
                 padding: "12px 16px",

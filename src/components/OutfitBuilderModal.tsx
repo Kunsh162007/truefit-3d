@@ -811,7 +811,7 @@ export default function OutfitBuilderModal({
         )}
 
         {/* Main Split: Left = Visual Lower/Upper/Outerwear Photo Picker + Selected Strip, Right = Preview Stage */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 18 }}>
+        <div className="tf-outfit-builder-grid">
           {/* Left Column: Visual Lower / Upper / Outerwear Catalog Picker */}
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {/* Slot Tabs showing selected thumbnail for each slot */}
@@ -1233,7 +1233,7 @@ export default function OutfitBuilderModal({
 
           {/* Right Column: Layered Try-On Stage, Stage Progression & 3D / Slider */}
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div className="tf-stage" style={{ minHeight: 420 }}>
+            <div className="tf-stage">
               {running && (
                 <span className="tf-stage-pill" style={{ zIndex: 9 }}>
                   {progressMsg ?? "Draping outfit layer…"}

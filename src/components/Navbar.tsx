@@ -65,7 +65,7 @@ export default function Navbar({
   return (
     <header className="tf-nav">
       <div className="tf-nav-inner">
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div className="tf-nav-brand-group" style={{ display: "flex", alignItems: "center", gap: 10 }}>
           {onToggleMobileSidebar && (
             <button
               type="button"
@@ -220,22 +220,22 @@ export default function Navbar({
         <div className="tf-nav-actions">
           <button
             type="button"
-            className="tf-action-chip"
+            className="tf-action-chip tf-nav-theme-btn"
             onClick={onToggleTheme}
             aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
             title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
           >
             {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
-            <span>{theme === "dark" ? "Light" : "Dark"}</span>
+            <span className="tf-theme-label">{theme === "dark" ? "Light" : "Dark"}</span>
           </button>
 
           <button
             type="button"
-            className="tf-action-chip"
+            className="tf-action-chip tf-nav-bag-btn"
             onClick={onOpenCart}
           >
             <ShoppingBag size={14} />
-            Bag ({cartCount})
+            <span>Bag ({cartCount})</span>
           </button>
 
           <button
@@ -270,12 +270,12 @@ export default function Navbar({
                     {authUser.name.charAt(0).toUpperCase()}
                   </span>
                 )}
-                <span>{authUser.name}</span>
+                <span className="tf-signin-label">{authUser.name}</span>
               </>
             ) : (
               <>
                 <GoogleGIcon />
-                <span>Sign in with Google</span>
+                <span className="tf-signin-label">Sign in with Google</span>
               </>
             )}
           </button>

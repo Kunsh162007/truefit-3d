@@ -1095,7 +1095,7 @@ export default function FittingRoomDrawer({
         </div>
 
         {/* Guided 3-Step Segmented Pill Bar (Option 2) */}
-        <div style={{ padding: "10px 22px 0 22px" }}>
+        <div className="tf-drawer-steps-wrap">
           <div className="tf-step-tabs">
             <button
               type="button"
@@ -1372,6 +1372,7 @@ export default function FittingRoomDrawer({
                       display: "flex",
                       alignItems: "center",
                       gap: 14,
+                      flexWrap: "wrap",
                       textAlign: "left",
                       marginTop: 6,
                     }}
@@ -1663,7 +1664,7 @@ export default function FittingRoomDrawer({
                     </button>
                   )}
 
-                  <div style={{ display: "flex", gap: 6 }}>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                     <input
                       type="text"
                       placeholder="Email or phone to notify when back"
@@ -2109,13 +2110,7 @@ export default function FittingRoomDrawer({
         </div>
 
         {/* Sticky Option 2 Footer CTA & Privacy Line */}
-        <div
-          style={{
-            padding: "12px 22px 16px 22px",
-            borderTop: "1px solid var(--border)",
-            background: "var(--surface)",
-          }}
-        >
+        <div className="tf-drawer-footer">
           <button
             type="button"
             className="tf-dark-cta-btn"

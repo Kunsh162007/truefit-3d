@@ -1087,26 +1087,9 @@ export default function PehnavaWardrobeClient({
         <div
           role="region"
           aria-label="Selected outfits for comparison"
-          style={{
-            position: "fixed",
-            bottom: 16,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 45,
-            background: "var(--accent)",
-            color: "var(--accent-contrast)",
-            border: "1px solid var(--border-strong)",
-            borderRadius: 16,
-            padding: "10px 14px",
-            boxShadow: "0 14px 36px var(--shadow-strong)",
-            display: "flex",
-            alignItems: "center",
-            gap: 12,
-            flexWrap: "wrap",
-            maxWidth: "calc(100vw - 24px)",
-          }}
+          className="tf-floating-compare-tray"
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <div className="tf-compare-tray-chips">
             {compareItems.map((sel) => {
               const p = products.find((item) => item.id === sel.productId);
               if (!p) return null;
@@ -1123,6 +1106,7 @@ export default function PehnavaWardrobeClient({
                     padding: "4px 8px 4px 4px",
                     fontSize: "0.74rem",
                     fontWeight: 600,
+                    flexShrink: 0,
                   }}
                 >
                   <img
@@ -1150,7 +1134,7 @@ export default function PehnavaWardrobeClient({
               );
             })}
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto" }}>
+          <div className="tf-compare-tray-actions">
             <button
               type="button"
               onClick={() => {

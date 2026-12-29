@@ -364,8 +364,8 @@ export default function WardrobeHangerItem({
         <div className="pn-hang-actions">
           <button
             type="button"
-            className="tf-primary-indigo-btn"
-            style={{ padding: "8px 10px", fontSize: "0.78rem", borderRadius: 10, flex: 1 }}
+            className="tf-primary-indigo-btn pn-hang-tryon-btn"
+            style={{ padding: "8px 10px", fontSize: "0.78rem", borderRadius: 10 }}
             onClick={() => onOpenFittingRoom(product, colorIdx)}
           >
             <Sparkles size={13} />
@@ -373,7 +373,7 @@ export default function WardrobeHangerItem({
           </button>
           <button
             type="button"
-            className="tf-action-chip"
+            className="tf-action-chip pn-hang-icon-btn"
             title="Add to Bag"
             aria-label={`Add ${product.displayTitle} to bag`}
             style={{ borderRadius: 10, padding: "0 10px" }}
@@ -383,7 +383,7 @@ export default function WardrobeHangerItem({
           </button>
           <button
             type="button"
-            className="tf-action-chip"
+            className="tf-action-chip pn-hang-icon-btn"
             title={isWished ? "Remove from Wishlist" : "Save to Wishlist"}
             aria-label={isWished ? `Remove ${product.displayTitle} from wishlist` : `Save ${product.displayTitle} to wishlist`}
             style={{

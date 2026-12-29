@@ -60,6 +60,7 @@ export default function ThreeDTurntable({
           justifyContent: "space-between",
           alignItems: "center",
           gap: 8,
+          flexWrap: "wrap",
           background: "#f8fafc",
           border: "1px solid #e2e8f0",
           borderRadius: 12,
@@ -225,7 +226,7 @@ export default function ThreeDTurntable({
               "shadow-intensity": "0.65",
               exposure: "1.08",
               "tone-mapping": "neutral",
-              style: { width: "100%", height: "380px", display: "block", backgroundColor: "transparent" },
+              style: { width: "100%", height: "clamp(260px, 46dvh, 380px)", display: "block", backgroundColor: "transparent" },
             })}
             <div
               style={{

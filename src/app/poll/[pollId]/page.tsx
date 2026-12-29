@@ -96,7 +96,7 @@ export default function FriendPollPage({
         ))}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+      <div className="tf-compare-modal-grid">
         {[
           { key: "A" as const, data: poll.lookA, votes: poll.votesA, pct: pctA },
           { key: "B" as const, data: poll.lookB, votes: poll.votesB, pct: pctB },

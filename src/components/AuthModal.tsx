@@ -134,7 +134,7 @@ export default function AuthModal({
           size: "large",
           text: "signin_with",
           shape: "pill",
-          width: 320,
+          width: typeof window !== "undefined" ? Math.min(320, Math.max(220, window.innerWidth - 56)) : 320,
         });
       }
     };

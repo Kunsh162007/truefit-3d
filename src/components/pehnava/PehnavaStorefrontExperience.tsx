@@ -6,11 +6,14 @@ import {
   ArrowRight,
   ChevronDown,
   Heart,
+  Menu,
+  Moon,
   RotateCcw,
   Search,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Sun,
   Truck,
   Undo2,
   User,
@@ -113,6 +116,8 @@ export default function PehnavaStorefrontExperience({
   authUser,
   cartCount,
   wishlistIds,
+  theme,
+  onToggleTheme,
   onOpenAuth,
   onOpenCart,
   onOpenSearch,
@@ -130,10 +135,12 @@ export default function PehnavaStorefrontExperience({
   const [shutterOpen, setShutterOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [collectionsOpen, setCollectionsOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [activeMannequinIdx, setActiveMannequinIdx] = useState<number | null>(null);
   const [hoveredZoneId, setHoveredZoneId] = useState<string | null>(null);
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
   const stageRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
 
   // Pick 3 real best-selling outfits spanning distinct silhouettes (Outerwear/Blazer, Shirt/Tee, Party Dress/Coat)
   const mannequinProducts = useMemo(() => {
@@ -233,9 +240,34 @@ export default function PehnavaStorefrontExperience({
     preload.src = interiorImgSrc;
   }, [interiorImgSrc]);
 
+  // Keep the 16:9 boutique entrance centered on narrow/portrait mobile viewports
+  useEffect(() => {
+    const centerViewport = () => {
+      const vp = viewportRef.current;
+      if (!vp) return;
+      if (vp.scrollWidth > vp.clientWidth + 4) {
+        vp.scrollLeft = Math.round((vp.scrollWidth - vp.clientWidth) * 0.5);
+      }
+    };
+    const raf = window.requestAnimationFrame(centerViewport);
+    window.addEventListener("resize", centerViewport);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", centerViewport);
+    };
+  }, [scene, shutterPlayId]);
+
+  function panToPercent(pct: number) {
+    const vp = viewportRef.current;
+    if (!vp || vp.scrollWidth <= vp.clientWidth + 4) return;
+    const targetLeft = Math.max(0, (pct / 100) * vp.scrollWidth - vp.clientWidth / 2);
+    vp.scrollTo({ left: targetLeft, behavior: "smooth" });
+  }
+
   function handleMouseMove(e: React.MouseEvent<HTMLDivElement>) {
     if (!stageRef.current || scene === "entering") return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    if (window.matchMedia?.("(hover: none), (pointer: coarse)")?.matches) return;
     const rect = stageRef.current.getBoundingClientRect();
     const nx = ((e.clientX - rect.left) / Math.max(rect.width, 1) - 0.5) * 2;
     const ny = ((e.clientY - rect.top) / Math.max(rect.height, 1) - 0.5) * 2;
@@ -246,6 +278,7 @@ export default function PehnavaStorefrontExperience({
     if (scene !== "exterior") return;
     setActiveMannequinIdx(null);
     setCollectionsOpen(false);
+    setMobileNavOpen(false);
     if (soundEnabled) playShopChime();
     const reduced =
       typeof window !== "undefined" &&
@@ -263,16 +296,19 @@ export default function PehnavaStorefrontExperience({
 
   function handleBackToStreet() {
     setHoveredZoneId(null);
+    setMobileNavOpen(false);
     setScene("exterior");
   }
 
   function handlePickCategory(filter: PehnavaCategoryFilter) {
     setCollectionsOpen(false);
+    setMobileNavOpen(false);
     onSelectCategory(filter, true);
   }
 
   function openWardrobeNewTab(category?: PehnavaCategoryFilter) {
     setCollectionsOpen(false);
+    setMobileNavOpen(false);
     const url = category && category !== "all" ? `/wardrobe?category=${encodeURIComponent(category)}` : "/wardrobe";
     window.open(url, "_blank", "noopener,noreferrer");
   }
@@ -290,6 +326,15 @@ export default function PehnavaStorefrontExperience({
 
   const countForZone = (cats: string[]) =>
     products.filter((p) => cats.includes(p.category)).length;
+
+  const mobileMannequinProd =
+    activeMannequinIdx !== null ? mannequinProducts[activeMannequinIdx] ?? null : null;
+  const mobileMannequinWished = mobileMannequinProd
+    ? wishlistIds.includes(mobileMannequinProd.id)
+    : false;
+  const mobileMannequinStockSize = mobileMannequinProd
+    ? SIZE_ORDER.find((s) => mobileMannequinProd.sizes[s].inStock) ?? "M"
+    : "M";
 
   return (
     <section
@@ -390,7 +435,7 @@ export default function PehnavaStorefrontExperience({
         <div className="pn-nav-icons">
           <button
             type="button"
-            className="pn-icon-btn"
+            className="pn-icon-btn pn-desktop-utility-btn"
             title="Replay opening shutter"
             aria-label="Replay opening shutter"
             onClick={() => {
@@ -403,7 +448,7 @@ export default function PehnavaStorefrontExperience({
           </button>
           <button
             type="button"
-            className="pn-icon-btn"
+            className="pn-icon-btn pn-desktop-utility-btn"
             title={soundEnabled ? "Mute ambient sound" : "Enable shutter & door chime sound"}
             aria-label={soundEnabled ? "Mute sound" : "Enable sound"}
             onClick={() => setSoundEnabled((v) => !v)}
@@ -452,174 +497,352 @@ export default function PehnavaStorefrontExperience({
             <ShoppingBag size={16} />
             <span className="pn-icon-badge">{cartCount}</span>
           </button>
+          <button
+            type="button"
+            className="pn-icon-btn pn-mobile-menu-btn"
+            aria-label="Open boutique menu"
+            title="Boutique Menu"
+            onClick={() => setMobileNavOpen(true)}
+          >
+            <Menu size={17} />
+          </button>
         </div>
       </header>
 
-      {/* ==================== SCENE 1: EXTERIOR INDIAN MARKET ==================== */}
-      <div
-        className={`pn-scene pn-scene-exterior ${scene === "interior" ? "is-hidden" : ""} ${
-          scene === "entering" ? "is-entering" : ""
-        }`}
-      >
-        <div
-          className="pn-scene-camera"
-          style={{ transform: exteriorTransform }}
-        >
-          <img
-            src={exteriorImgSrc}
-            alt="Pehnava — Indian market street clothing boutique exterior with chai stall, electric pole, street dog, kirana shop and parked scooter"
-            className="pn-scene-img"
-            draggable={false}
-          />
-
-          {/* Subtle golden warm-glow pulse over doorway & chai bulb */}
-          <div className="pn-chai-bulb-glow" aria-hidden="true" />
-          <div className="pn-doorway-bloom" aria-hidden="true" />
-
-          {/* Subtle animated overhead electrical wires + swaying breeze dust motes */}
-          <svg
-            className="pn-overhead-wires"
-            viewBox="0 0 1600 260"
-            preserveAspectRatio="none"
-            aria-hidden="true"
+      {/* ==================== ASPECT-LOCKED 16:9 3D SCENE STAGE VIEWPORT ==================== */}
+      <div ref={viewportRef} className="pn-stage-viewport">
+        <div className="pn-scene-canvas">
+          {/* ==================== SCENE 1: EXTERIOR INDIAN MARKET ==================== */}
+          <div
+            className={`pn-scene pn-scene-exterior ${scene === "interior" ? "is-hidden" : ""} ${
+              scene === "entering" ? "is-entering" : ""
+            }`}
           >
-            <path d="M-20,38 Q380,98 780,44 T1620,30" className="pn-wire-path w1" />
-            <path d="M-20,60 Q420,130 840,56 T1620,66" className="pn-wire-path w2" />
-          </svg>
+            <div
+              className="pn-scene-camera"
+              style={{ transform: exteriorTransform }}
+            >
+              <img
+                src={exteriorImgSrc}
+                alt="Pehnava — Indian market street clothing boutique exterior with chai stall, electric pole, street dog, kirana shop and parked scooter"
+                className="pn-scene-img"
+                draggable={false}
+              />
 
-          {/* Drifting warm evening light motes */}
-          <div className="pn-dust-motes" aria-hidden="true">
-            <span className="m1" />
-            <span className="m2" />
-            <span className="m3" />
-            <span className="m4" />
-            <span className="m5" />
-          </div>
+              {/* Subtle golden warm-glow pulse over doorway & chai bulb */}
+              <div className="pn-chai-bulb-glow" aria-hidden="true" />
+              <div className="pn-doorway-bloom" aria-hidden="true" />
 
-          {/* Rolling Metal Shop Shutter (mounted over the Pehnava boutique entrance) */}
-          <RollingShutterOverlay
-            playTrigger={shutterPlayId}
-            soundEnabled={soundEnabled}
-            onToggleSound={() => setSoundEnabled((v) => !v)}
-            onOpened={() => setShutterOpen(true)}
-          />
+              {/* Subtle animated overhead electrical wires + swaying breeze dust motes */}
+              <svg
+                className="pn-overhead-wires"
+                viewBox="0 0 1600 260"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path d="M-20,38 Q380,98 780,44 T1620,30" className="pn-wire-path w1" />
+                <path d="M-20,60 Q420,130 840,56 T1620,66" className="pn-wire-path w2" />
+              </svg>
 
-          {/* Interactive Best-Seller Mannequin Hotspots (real products inside the shop doorway!) */}
-          {shutterOpen && scene === "exterior" && (
-            <div className="pn-mannequin-layer" aria-label="Featured boutique mannequins">
-              {mannequinProducts.map((prod, idx) => {
-                const pos = EXTERIOR_HOTSPOT_POS[idx] ?? { left: "42%", top: "55%" };
-                const isOpen = activeMannequinIdx === idx;
-                const isWished = wishlistIds.includes(prod.id);
-                const firstInStock = SIZE_ORDER.find((s) => prod.sizes[s].inStock) ?? "M";
+              {/* Drifting warm evening light motes */}
+              <div className="pn-dust-motes" aria-hidden="true">
+                <span className="m1" />
+                <span className="m2" />
+                <span className="m3" />
+                <span className="m4" />
+                <span className="m5" />
+              </div>
 
-                return (
-                  <div
-                    key={prod.id}
-                    className="pn-mannequin-pin-wrap"
-                    style={{ left: pos.left, top: pos.top }}
-                    onMouseEnter={() => setActiveMannequinIdx(idx)}
-                    onMouseLeave={() => setActiveMannequinIdx(null)}
-                  >
-                    <button
-                      type="button"
-                      className={`pn-mannequin-dot ${isOpen ? "is-active" : ""}`}
-                      onClick={() => setActiveMannequinIdx(isOpen ? null : idx)}
-                      aria-label={`Inspect featured outfit: ${prod.displayTitle}`}
-                    >
-                      <span className="pn-dot-pulse" />
-                      <span className="pn-dot-core" />
-                    </button>
+              {/* Rolling Metal Shop Shutter (mounted over the Pehnava boutique entrance) */}
+              <RollingShutterOverlay
+                playTrigger={shutterPlayId}
+                soundEnabled={soundEnabled}
+                onToggleSound={() => setSoundEnabled((v) => !v)}
+                onOpened={() => setShutterOpen(true)}
+              />
 
-                    {isOpen && (
-                      <div className="pn-mannequin-card" role="dialog" aria-label={prod.displayTitle}>
+              {/* Interactive Best-Seller Mannequin Hotspots (real products inside the shop doorway!) */}
+              {shutterOpen && scene === "exterior" && (
+                <div className="pn-mannequin-layer" aria-label="Featured boutique mannequins">
+                  {mannequinProducts.map((prod, idx) => {
+                    const pos = EXTERIOR_HOTSPOT_POS[idx] ?? { left: "42%", top: "55%" };
+                    const isOpen = activeMannequinIdx === idx;
+                    const isWished = wishlistIds.includes(prod.id);
+                    const firstInStock = SIZE_ORDER.find((s) => prod.sizes[s].inStock) ?? "M";
+
+                    return (
+                      <div
+                        key={prod.id}
+                        className="pn-mannequin-pin-wrap"
+                        style={{ left: pos.left, top: pos.top }}
+                        onMouseEnter={() => {
+                          if (!window.matchMedia?.("(hover: none), (pointer: coarse)")?.matches) {
+                            setActiveMannequinIdx(idx);
+                          }
+                        }}
+                        onMouseLeave={() => {
+                          if (!window.matchMedia?.("(hover: none), (pointer: coarse)")?.matches) {
+                            setActiveMannequinIdx(null);
+                          }
+                        }}
+                      >
                         <button
                           type="button"
-                          className="pn-card-close-x"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActiveMannequinIdx(null);
-                          }}
-                          aria-label="Close product preview"
+                          className={`pn-mannequin-dot ${isOpen ? "is-active" : ""}`}
+                          onClick={() => setActiveMannequinIdx(isOpen ? null : idx)}
+                          aria-label={`Inspect featured outfit: ${prod.displayTitle}`}
                         >
-                          <X size={12} />
+                          <span className="pn-dot-pulse" />
+                          <span className="pn-dot-core" />
                         </button>
-                        <img
-                          src={prod.imageUrl}
-                          alt={prod.displayTitle}
-                          className="pn-mannequin-thumb"
-                        />
-                        <div className="pn-mannequin-meta">
-                          <span className="pn-mannequin-tag">Best Seller</span>
-                          <h4>{prod.displayTitle}</h4>
-                          <div className="pn-mannequin-price">
-                            ₹{prod.price.toLocaleString("en-IN")}
+
+                        {isOpen && (
+                          <div className="pn-mannequin-card" role="dialog" aria-label={prod.displayTitle}>
+                            <button
+                              type="button"
+                              className="pn-card-close-x"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveMannequinIdx(null);
+                              }}
+                              aria-label="Close product preview"
+                            >
+                              <X size={12} />
+                            </button>
+                            <img
+                              src={prod.imageUrl}
+                              alt={prod.displayTitle}
+                              className="pn-mannequin-thumb"
+                            />
+                            <div className="pn-mannequin-meta">
+                              <span className="pn-mannequin-tag">Best Seller</span>
+                              <h4>{prod.displayTitle}</h4>
+                              <div className="pn-mannequin-price">
+                                ₹{prod.price.toLocaleString("en-IN")}
+                              </div>
+                              <div className="pn-mannequin-actions">
+                                <button
+                                  type="button"
+                                  className="pn-mini-cta primary"
+                                  onClick={() => onOpenTryOn(prod, 0)}
+                                >
+                                  <Sparkles size={11} /> Try On
+                                </button>
+                                <button
+                                  type="button"
+                                  className="pn-mini-cta"
+                                  onClick={() => onAddToCart(prod, firstInStock, 0)}
+                                >
+                                  <ShoppingBag size={11} /> Add
+                                </button>
+                                <button
+                                  type="button"
+                                  className="pn-mini-cta icon"
+                                  aria-label="Save to wishlist"
+                                  onClick={() => onToggleWishlist(prod.id)}
+                                >
+                                  <Heart size={12} fill={isWished ? "#b85a3a" : "none"} />
+                                </button>
+                              </div>
+                              <a
+                                href={`/product/${encodeURIComponent(prod.id)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="pn-view-link"
+                              >
+                                View Product →
+                              </a>
+                            </div>
                           </div>
-                          <div className="pn-mannequin-actions">
-                            <button
-                              type="button"
-                              className="pn-mini-cta primary"
-                              onClick={() => onOpenTryOn(prod, 0)}
-                            >
-                              <Sparkles size={11} /> Try On
-                            </button>
-                            <button
-                              type="button"
-                              className="pn-mini-cta"
-                              onClick={() => onAddToCart(prod, firstInStock, 0)}
-                            >
-                              <ShoppingBag size={11} /> Add
-                            </button>
-                            <button
-                              type="button"
-                              className="pn-mini-cta icon"
-                              aria-label="Save to wishlist"
-                              onClick={() => onToggleWishlist(prod.id)}
-                            >
-                              <Heart size={12} fill={isWished ? "#b85a3a" : "none"} />
-                            </button>
-                          </div>
-                          <a
-                            href={`/product/${encodeURIComponent(prod.id)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="pn-view-link"
-                          >
-                            View Product →
-                          </a>
-                        </div>
+                        )}
                       </div>
-                    )}
-                  </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Right-side Wooden Directory Sign (inspired by reference image) */}
+              {shutterOpen && scene === "exterior" && (
+                <aside className="pn-wooden-directory" aria-label="Store directory">
+                  <button type="button" onClick={() => handlePickCategory("outerwear")}>
+                    Coats &amp; Blazers
+                  </button>
+                  <button type="button" onClick={() => handlePickCategory("tops_shirts")}>
+                    Shirts &amp; Tees
+                  </button>
+                  <button type="button" onClick={() => handlePickCategory("bottoms")}>
+                    Jeans &amp; Trousers
+                  </button>
+                  <button type="button" onClick={() => handlePickCategory("party")}>
+                    Evening &amp; Dresses
+                  </button>
+                  <button type="button" onClick={() => handlePickCategory("bestsellers")}>
+                    Best Sellers
+                  </button>
+                </aside>
+              )}
+            </div>
+          </div>
+
+          {/* ==================== SCENE 2: INTERACTIVE BOUTIQUE INTERIOR ==================== */}
+          <div
+            className={`pn-scene pn-scene-interior ${scene === "interior" ? "is-active" : ""} ${
+              scene === "entering" ? "is-entering" : ""
+            }`}
+            aria-hidden={scene !== "interior"}
+          >
+            <div className="pn-scene-camera" style={{ transform: interiorTransform }}>
+              <img
+                src={interiorImgSrc}
+                alt="Inside Pehnava boutique — warm wood shelves, illuminated hanging racks, and curated Indian fashion displays"
+                className="pn-scene-img"
+                draggable={false}
+              />
+
+              {/* Subtle golden spotlight tint overlay */}
+              <div className="pn-interior-warmth" aria-hidden="true" />
+
+              {/* Interactive Clothing Rack Hotspots */}
+              {interiorZones.map((zone) => {
+                const isHovered = hoveredZoneId === zone.id;
+                const itemCount = countForZone(zone.categories);
+                return (
+                  <button
+                    key={zone.id}
+                    type="button"
+                    className={`pn-rack-zone ${isHovered ? "is-hovered" : ""}`}
+                    style={{
+                      left: `${zone.leftPct}%`,
+                      top: `${zone.topPct}%`,
+                      width: `${zone.widthPct}%`,
+                      height: `${zone.heightPct}%`,
+                    }}
+                    onMouseEnter={() => {
+                      if (!window.matchMedia?.("(hover: none), (pointer: coarse)")?.matches) {
+                        setHoveredZoneId(zone.id);
+                      }
+                    }}
+                    onMouseLeave={() => setHoveredZoneId(null)}
+                    onFocus={() => {
+                      setHoveredZoneId(zone.id);
+                      panToPercent(zone.leftPct + zone.widthPct / 2);
+                    }}
+                    onBlur={() => setHoveredZoneId(null)}
+                    onClick={() => handlePickCategory(zone.categoryFilter)}
+                    aria-label={`${zone.title} (${itemCount} items) — Explore this collection`}
+                  >
+                    <span className="pn-rack-label">
+                      <strong>{zone.title}</strong>
+                      <span className="pn-rack-meta">
+                        {itemCount} items • Explore →
+                      </span>
+                      {isHovered && <span className="pn-rack-desc">{zone.subtitle}</span>}
+                    </span>
+                  </button>
                 );
               })}
             </div>
-          )}
+          </div>
 
-          {/* Right-side Wooden Directory Sign (inspired by reference image) */}
-          {shutterOpen && scene === "exterior" && (
-            <aside className="pn-wooden-directory" aria-label="Store directory">
-              <button type="button" onClick={() => handlePickCategory("outerwear")}>
-                Coats &amp; Blazers
-              </button>
-              <button type="button" onClick={() => handlePickCategory("tops_shirts")}>
-                Shirts &amp; Tees
-              </button>
-              <button type="button" onClick={() => handlePickCategory("bottoms")}>
-                Jeans &amp; Trousers
-              </button>
-              <button type="button" onClick={() => handlePickCategory("party")}>
-                Evening &amp; Dresses
-              </button>
-              <button type="button" onClick={() => handlePickCategory("bestsellers")}>
-                Best Sellers
-              </button>
-            </aside>
-          )}
+          {/* Doorway warm light flash during forward walk-in camera dolly transition */}
+          {scene === "entering" && <div className="pn-walkthrough-bloom" aria-hidden="true" />}
         </div>
+      </div>
 
-        {/* Prominent Centered CTAs + Trust Bar positioned cleanly on the stone footpath */}
-        <div className={`pn-exterior-overlay-ui ${shutterOpen ? "is-visible" : ""}`}>
+      {/* Viewport-clamped Mobile Mannequin Sheet (shown on <=900px so cards never clip off the left/top stage) */}
+      {shutterOpen && scene === "exterior" && mobileMannequinProd && (
+        <div
+          className="pn-mobile-mannequin-sheet"
+          role="dialog"
+          aria-label={mobileMannequinProd.displayTitle}
+        >
+          <button
+            type="button"
+            className="pn-card-close-x"
+            onClick={() => setActiveMannequinIdx(null)}
+            aria-label="Close product preview"
+          >
+            <X size={13} />
+          </button>
+          <img
+            src={mobileMannequinProd.imageUrl}
+            alt={mobileMannequinProd.displayTitle}
+            className="pn-mannequin-thumb"
+          />
+          <div className="pn-mannequin-meta">
+            <span className="pn-mannequin-tag">Mannequin Display</span>
+            <h4>{mobileMannequinProd.displayTitle}</h4>
+            <div className="pn-mannequin-price">
+              ₹{mobileMannequinProd.price.toLocaleString("en-IN")}
+            </div>
+            <div className="pn-mannequin-actions">
+              <button
+                type="button"
+                className="pn-mini-cta primary"
+                onClick={() => onOpenTryOn(mobileMannequinProd, 0)}
+              >
+                <Sparkles size={11} /> Try On
+              </button>
+              <button
+                type="button"
+                className="pn-mini-cta"
+                onClick={() => onAddToCart(mobileMannequinProd, mobileMannequinStockSize, 0)}
+              >
+                <ShoppingBag size={11} /> Add
+              </button>
+              <button
+                type="button"
+                className="pn-mini-cta icon"
+                aria-label="Save to wishlist"
+                onClick={() => onToggleWishlist(mobileMannequinProd.id)}
+              >
+                <Heart size={12} fill={mobileMannequinWished ? "#b85a3a" : "none"} />
+              </button>
+            </div>
+            <a
+              href={`/product/${encodeURIComponent(mobileMannequinProd.id)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="pn-view-link"
+            >
+              View Product →
+            </a>
+          </div>
+        </div>
+      )}
+
+      {/* Exterior Footpath CTAs & Trust Bar (floating overlay on desktop, docked action deck on portrait mobile) */}
+      {scene !== "interior" && (
+        <div
+          className={`pn-exterior-overlay-ui ${
+            shutterOpen && scene === "exterior" ? "is-visible" : ""
+          }`}
+        >
+          {shutterOpen && (
+            <div className="pn-mobile-pan-hint" aria-hidden="true">
+              ↔ Swipe street view • Tap mannequins to inspect
+            </div>
+          )}
+
+          {shutterOpen && mannequinProducts.length > 0 && (
+            <div className="pn-mobile-mannequin-strip" aria-label="Window mannequins">
+              {mannequinProducts.map((prod, idx) => (
+                <button
+                  key={prod.id}
+                  type="button"
+                  className={`pn-mobile-mann-pill ${activeMannequinIdx === idx ? "is-active" : ""}`}
+                  onClick={() => {
+                    setActiveMannequinIdx(activeMannequinIdx === idx ? null : idx);
+                    const posLeft = Number.parseFloat(EXTERIOR_HOTSPOT_POS[idx]?.left ?? "40");
+                    panToPercent(posLeft);
+                  }}
+                >
+                  Look {idx + 1}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="pn-cta-row">
             <button
               type="button"
@@ -652,62 +875,14 @@ export default function PehnavaStorefrontExperience({
             </span>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* ==================== SCENE 2: INTERACTIVE BOUTIQUE INTERIOR ==================== */}
-      <div
-        className={`pn-scene pn-scene-interior ${scene === "interior" ? "is-active" : ""} ${
-          scene === "entering" ? "is-entering" : ""
-        }`}
-        aria-hidden={scene !== "interior"}
-      >
-        <div className="pn-scene-camera" style={{ transform: interiorTransform }}>
-          <img
-            src={interiorImgSrc}
-            alt="Inside Pehnava boutique — warm wood shelves, illuminated hanging racks, and curated Indian fashion displays"
-            className="pn-scene-img"
-            draggable={false}
-          />
-
-          {/* Subtle golden spotlight tint overlay */}
-          <div className="pn-interior-warmth" aria-hidden="true" />
-
-          {/* Interactive Clothing Rack Hotspots */}
-          {interiorZones.map((zone) => {
-            const isHovered = hoveredZoneId === zone.id;
-            const itemCount = countForZone(zone.categories);
-            return (
-              <button
-                key={zone.id}
-                type="button"
-                className={`pn-rack-zone ${isHovered ? "is-hovered" : ""}`}
-                style={{
-                  left: `${zone.leftPct}%`,
-                  top: `${zone.topPct}%`,
-                  width: `${zone.widthPct}%`,
-                  height: `${zone.heightPct}%`,
-                }}
-                onMouseEnter={() => setHoveredZoneId(zone.id)}
-                onMouseLeave={() => setHoveredZoneId(null)}
-                onFocus={() => setHoveredZoneId(zone.id)}
-                onBlur={() => setHoveredZoneId(null)}
-                onClick={() => handlePickCategory(zone.categoryFilter)}
-                aria-label={`${zone.title} (${itemCount} items) — Explore this collection`}
-              >
-                <span className="pn-rack-label">
-                  <strong>{zone.title}</strong>
-                  <span className="pn-rack-meta">
-                    {itemCount} items • Explore →
-                  </span>
-                  {isHovered && <span className="pn-rack-desc">{zone.subtitle}</span>}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Interior Navigation & Mobile-Friendly Category Strip */}
+      {/* Interior Navigation & Mobile-Friendly Category Strip */}
+      {scene === "interior" && (
         <div className="pn-interior-hud">
+          <div className="pn-mobile-pan-hint" aria-hidden="true">
+            ↔ Swipe across racks or tap a collection below
+          </div>
           <div className="pn-interior-top-bar">
             <button type="button" className="pn-hud-pill" onClick={handleBackToStreet}>
               <ArrowLeft size={14} /> Back to Street
@@ -730,7 +905,10 @@ export default function PehnavaStorefrontExperience({
                 key={zone.id}
                 type="button"
                 className={`pn-rack-chip ${hoveredZoneId === zone.id ? "is-active" : ""}`}
-                onMouseEnter={() => setHoveredZoneId(zone.id)}
+                onMouseEnter={() => {
+                  setHoveredZoneId(zone.id);
+                  panToPercent(zone.leftPct + zone.widthPct / 2);
+                }}
                 onMouseLeave={() => setHoveredZoneId(null)}
                 onClick={() => handlePickCategory(zone.categoryFilter)}
               >
@@ -739,10 +917,149 @@ export default function PehnavaStorefrontExperience({
             ))}
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Doorway warm light flash during forward walk-in camera dolly transition */}
-      {scene === "entering" && <div className="pn-walkthrough-bloom" aria-hidden="true" />}
+      {/* Mobile & Tablet Boutique Menu Drawer */}
+      {mobileNavOpen && (
+        <div
+          className="pn-mobile-drawer-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pehnava Boutique Menu"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMobileNavOpen(false);
+          }}
+        >
+          <aside className="pn-mobile-drawer">
+            <div className="pn-mobile-drawer-head">
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "#fff3da" }}>
+                <HangerLogoSvg size={22} />
+                <span className="pn-brand-word" style={{ fontSize: "1.3rem" }}>
+                  Pehnava
+                </span>
+              </div>
+              <button
+                type="button"
+                className="pn-icon-btn"
+                aria-label="Close boutique menu"
+                onClick={() => setMobileNavOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="pn-mobile-drawer-body">
+              <div className="pn-mobile-drawer-group">
+                <button
+                  type="button"
+                  className={scene === "exterior" ? "active" : ""}
+                  onClick={handleBackToStreet}
+                >
+                  Market Street (Home)
+                </button>
+                <button
+                  type="button"
+                  className={scene === "interior" ? "active" : ""}
+                  onClick={() => {
+                    if (scene === "exterior") handleEnterShop();
+                    else setMobileNavOpen(false);
+                  }}
+                >
+                  Walk Inside Shop
+                </button>
+                <button
+                  type="button"
+                  className="highlight"
+                  onClick={() => openWardrobeNewTab("all")}
+                >
+                  Open Walk-In Wardrobe ({products.length}) <ArrowRight size={14} />
+                </button>
+              </div>
+
+              <div className="pn-mobile-drawer-label">Collections</div>
+              <div className="pn-mobile-drawer-cats">
+                <button type="button" onClick={() => handlePickCategory("all")}>
+                  All Outfits ({products.length})
+                </button>
+                <button type="button" onClick={() => handlePickCategory("party")}>
+                  Party Edit ({products.filter((p) => p.occasions.includes("Party")).length})
+                </button>
+                <button type="button" onClick={() => handlePickCategory("coat")}>
+                  Coats &amp; Blazers ({products.filter((p) => p.category === "coat").length})
+                </button>
+                <button type="button" onClick={() => handlePickCategory("jacket")}>
+                  Jackets ({products.filter((p) => p.category === "jacket").length})
+                </button>
+                <button type="button" onClick={() => handlePickCategory("tshirt")}>
+                  T-Shirts ({products.filter((p) => p.category === "tshirt").length})
+                </button>
+                <button type="button" onClick={() => handlePickCategory("shirt")}>
+                  Shirts ({products.filter((p) => p.category === "shirt").length})
+                </button>
+                <button type="button" onClick={() => handlePickCategory("jeans")}>
+                  Jeans ({products.filter((p) => p.category === "jeans").length})
+                </button>
+                <button type="button" onClick={() => handlePickCategory("trousers")}>
+                  Trousers ({products.filter((p) => p.category === "trousers").length})
+                </button>
+                <button type="button" onClick={() => handlePickCategory("joggers")}>
+                  Joggers ({products.filter((p) => p.category === "joggers").length})
+                </button>
+                <button type="button" onClick={() => handlePickCategory("hoodie")}>
+                  Hoodies ({products.filter((p) => p.category === "hoodie").length})
+                </button>
+                <button type="button" onClick={() => handlePickCategory("sweater")}>
+                  Sweaters ({products.filter((p) => p.category === "sweater").length})
+                </button>
+                <button type="button" onClick={() => handlePickCategory("dress")}>
+                  Dresses ({products.filter((p) => p.category === "dress").length})
+                </button>
+              </div>
+
+              <div className="pn-mobile-drawer-label">Atmosphere &amp; Boutique</div>
+              <div className="pn-mobile-drawer-group">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    setScene("exterior");
+                    setShutterOpen(false);
+                    setShutterPlayId((n) => n + 1);
+                  }}
+                >
+                  <RotateCcw size={14} /> Replay Opening Shutter
+                </button>
+                <button type="button" onClick={() => setSoundEnabled((v) => !v)}>
+                  {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+                  {soundEnabled ? "Sound: Enabled" : "Sound: Muted"}
+                </button>
+                <button type="button" onClick={onToggleTheme}>
+                  {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
+                  {theme === "dark" ? "Theme: Dark" : "Theme: Light"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    onOpenAbout();
+                  }}
+                >
+                  About Pehnava
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    onOpenContact();
+                  }}
+                >
+                  Contact &amp; Hours
+                </button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
     </section>
   );
 }

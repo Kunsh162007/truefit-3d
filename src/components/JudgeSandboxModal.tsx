@@ -112,8 +112,8 @@ export default function JudgeSandboxModal({
             <label style={{ fontSize: "0.78rem", fontWeight: 700, display: "block", marginBottom: 4 }}>
               Paste Direct HTTPS Garment Link (.jpg / .png under 4 MB)
             </label>
-            <div style={{ display: "flex", gap: 8 }}>
-              <div style={{ position: "relative", flex: 1 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <div style={{ position: "relative", flex: 1, minWidth: 200 }}>
                 <Link2
                   size={15}
                   style={{ position: "absolute", left: 10, top: 11, color: "#94a3b8" }}
